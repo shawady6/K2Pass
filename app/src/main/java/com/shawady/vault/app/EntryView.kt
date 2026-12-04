@@ -45,7 +45,7 @@ fun EntryView(e: Entry, folderName: String?, onEdit: () -> Unit, onClone: () -> 
     val voice = remember(e.id) { mutableStateMapOf<String, String>().apply { putAll(e.extra) } }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(K2Icons.Back, contentDescription = "رجوع") }
@@ -76,7 +76,7 @@ fun EntryView(e: Entry, folderName: String?, onEdit: () -> Unit, onClone: () -> 
             if (e.type == "login" && !e.extra[URLS_KEY].isNullOrBlank()) ViewRow("روابط / تطبيقات تانية", e.extra[URLS_KEY]!!, false, "urls")
             if (e.type == "login" && !e.totpSecret.isNullOrBlank()) {
                 GlassCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(16.dp)) {
                         Text("كود TOTP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TotpLive(e.totpSecret!!)
                     }
@@ -89,7 +89,7 @@ fun EntryView(e: Entry, folderName: String?, onEdit: () -> Unit, onClone: () -> 
         }
         if (e.notes.isNotBlank()) ViewRow("ملاحظات", e.notes, false, "notes")
         if (!e.extra[VOICE_KEY].isNullOrEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) { VoiceSection(voice, readOnly = true) } }
+            GlassCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { VoiceSection(voice, readOnly = true) } }
         }
     }
 }
@@ -125,7 +125,7 @@ fun BulkPickDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = q, onValueChange = { q = it }, placeholder = { Text("بحث") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { shown.forEach { if (it.id !in picked) picked.add(it.id) } }) { Text("تحديد الكل (${shown.size})") }

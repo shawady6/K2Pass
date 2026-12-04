@@ -17,6 +17,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.ui.text.font.FontWeight
@@ -539,7 +541,7 @@ class MainActivity : FragmentActivity() {
         val scope = rememberCoroutineScope()
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             LogoMark(80.dp)
@@ -695,7 +697,7 @@ class MainActivity : FragmentActivity() {
                         value = q, onValueChange = { q = it },
                         placeholder = { Text("ابحث في حساباتك") },
                         leadingIcon = { Icon(K2Icons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        singleLine = true, shape = RoundedCornerShape(18.dp),
+                        singleLine = true, shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -706,7 +708,7 @@ class MainActivity : FragmentActivity() {
                     if ((last == 0L || days >= 14) && now > prefs.backupSnoozeUntilMs) {
                         item {
                             GlassCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("نسخة احتياطية", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                                     Text(
                                         if (last == 0L) "لسه ما صدّرتش نسخة مشفرة. لو الموبايل ضاع هتخسر كل الباسوردات."
@@ -771,11 +773,11 @@ class MainActivity : FragmentActivity() {
                             Box(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                                     .background(K2Colors.HeroBrush)
-                                    .clickable { screen = Screen.Health }.padding(14.dp),
+                                    .clickable { screen = Screen.Health }.padding(16.dp),
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("صحة الباسوردات", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         StatTile("ضعيفة", rep.weak.size)
                                         StatTile("مكررة", rep.reused.sumOf { it.size })
                                         StatTile("قديمة", rep.old.size)
@@ -1059,7 +1061,7 @@ class MainActivity : FragmentActivity() {
     private fun BottomBar() {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(28.dp),
             color = K2Colors.NavBar.copy(alpha = 0.96f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
             shadowElevation = 12.dp,
@@ -1084,7 +1086,7 @@ class MainActivity : FragmentActivity() {
         val sel = tab == t
         val tint = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { tab = t }.padding(vertical = 2.dp),
+            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { tab = t }.padding(vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -1107,17 +1109,17 @@ class MainActivity : FragmentActivity() {
             shape = RoundedCornerShape(28.dp),
             title = { Text("إضافة عنصر") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (row in EntryTypes.all.chunked(3)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             for (t in row) {
                                 Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                                         .background(Color.White.copy(alpha = 0.06f))
                                         .clickable { addDialog = false; screen = Screen.Edit(null, t.id) }
                                         .padding(vertical = 12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     IconTile(t.icon, t.color, 44.dp)
                                     Text(t.short, style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -1135,7 +1137,7 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun RowScope.StatTile(label: String, n: Int) {
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.14f)).padding(vertical = 10.dp),
+            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.14f)).padding(vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("$n", style = MaterialTheme.typography.headlineSmall, color = Color.White)

@@ -114,7 +114,7 @@ fun EntryEditor(
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(heading, style = MaterialTheme.typography.titleLarge)
 
@@ -331,7 +331,7 @@ private fun HistoryDialog(hist: List<Entry>, onRestore: (Entry) -> Unit, onClose
         onDismissRequest = onClose,
         title = { Text("السجل") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (h in hist) HistoryRow(h, onRestore)
             }
         },
@@ -366,7 +366,7 @@ private fun StrengthBar(p: String) {
         2 -> "كويس" to K2Colors.Good
         else -> "قوي" to K2Colors.Strong
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (i in 0..3) {
             androidx.compose.foundation.layout.Box(
                 Modifier.weight(1f).height(5.dp).background(

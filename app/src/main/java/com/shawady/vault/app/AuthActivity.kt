@@ -165,7 +165,7 @@ class AuthActivity : FragmentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun LinkPrompt(u: Unlocked, target: Entry) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("ربط بالحساب الموجود؟", style = MaterialTheme.typography.titleLarge)
             Text("\"${target.title}\" (${target.username}) محفوظ بنفس اليوزر والباسورد. تربط ${newIdentifier()} بيه بدل ما تعمل نسخة مكررة؟")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,7 +182,7 @@ class AuthActivity : FragmentActivity() {
 
     @androidx.compose.runtime.Composable
     private fun UpdatePrompt(u: Unlocked, target: Entry) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("تحديث الباسورد؟", style = MaterialTheme.typography.titleLarge)
             Text("\"${target.title}\" (${target.username}) محفوظ بباسورد مختلف. تحدّثه للباسورد الجديد؟ القديم هيفضل في السجل.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
