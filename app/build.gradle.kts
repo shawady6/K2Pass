@@ -12,8 +12,8 @@ android {
         applicationId = "com.shawady.vault"
         minSdk = 29
         targetSdk = 35
-        versionCode = 35
-        versionName = "1.10.0"
+        versionCode = 36
+        versionName = "1.10.1"
     }
 
     // A stable signing key is required for in-app updates (Android only installs an update signed by the same key).

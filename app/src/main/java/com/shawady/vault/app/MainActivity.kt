@@ -768,49 +768,56 @@ class MainActivity : FragmentActivity() {
                     }
                     items(shown, key = { it.id }) { e -> EntryCard(e, inTrash) }
                 } else {
-                    if (rep.total > 0) {
+                    val issues = rep.weak.size + rep.reused.sumOf { it.size } + rep.old.size
+                    if (rep.total > 0 && issues > 0) {
                         item {
-                            Box(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                                    .background(K2Colors.HeroBrush)
-                                    .clickable { screen = Screen.Health }.padding(16.dp),
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("صحة الباسوردات", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        StatTile("ضعيفة", rep.weak.size)
-                                        StatTile("مكررة", rep.reused.sumOf { it.size })
-                                        StatTile("قديمة", rep.old.size)
+                            GlassCard(Modifier.fillMaxWidth(), onClick = { screen = Screen.Health }) {
+                                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(K2Icons.Shield, contentDescription = null, tint = K2Colors.Fair, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("صحة الباسوردات", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            listOfNotNull(
+                                                rep.weak.size.takeIf { it > 0 }?.let { "$it ضعيفة" },
+                                                rep.reused.sumOf { it.size }.takeIf { it > 0 }?.let { "$it مكررة" },
+                                                rep.old.size.takeIf { it > 0 }?.let { "$it قديمة" },
+                                            ).joinToString(" • "),
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
+                                    Text("‹", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                     }
-                    item { SectionHeader("الأنواع") }
                     item {
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Column {
-                                SectionRow("📋", "كل العناصر", active.size) { vaultFilter = "all" }
-                                SectionRow("⭐", "المفضلة", active.count { it.favorite }) { vaultFilter = "fav" }
-                                for ((k, l, n) in typeRows) SectionRow(mapOf("t:login" to "🔑", "t:it" to "🖥", "t:note" to "📝", "t:card" to "💳", "t:identity" to "🪪", "t:ssh" to "🔐")[k] ?: "•", l, n) { vaultFilter = k }
-                                SectionRow("🗑", "المهملات", trashed.size) { vaultFilter = "trash" }
-                            }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = false, onClick = { vaultFilter = "all" }, label = { Text("الكل (${active.size})") })
+                            val favs = active.count { it.favorite }
+                            if (favs > 0) FilterChip(selected = false, onClick = { vaultFilter = "fav" }, leadingIcon = { Icon(K2Icons.Star, null, Modifier.size(16.dp)) }, label = { Text("المفضلة ($favs)") })
+                            for ((k, l, n) in typeRows) FilterChip(selected = false, onClick = { vaultFilter = k }, label = { Text("$l ($n)") })
+                            if (trashed.isNotEmpty()) FilterChip(selected = false, onClick = { vaultFilter = "trash" }, leadingIcon = { Icon(K2Icons.Delete, null, Modifier.size(16.dp)) }, label = { Text("المهملات (${trashed.size})") })
                         }
                     }
+                    item { SectionHeader("الفولدرات") }
                     item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { SectionHeader("الفولدرات (${folders.size})") }
-                            TextButton(onClick = { folderDlg = true }) { Text("إدارة / جديد") }
-                        }
-                    }
-                    if (folders.isNotEmpty()) {
-                        item {
-                            GlassCard(Modifier.fillMaxWidth()) {
-                                Column {
-                                    for (f in folders) {
-                                        val key = Folders.catOf(f)
-                                        SectionRow("📂", f.title, active.count { it.category == key }) { vaultFilter = key }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (f in folders) {
+                                val key = Folders.catOf(f)
+                                GlassCard(Modifier.width(132.dp), onClick = { vaultFilter = key }) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(K2Icons.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                        Text(f.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${active.count { it.category == key }} عنصر", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                }
+                            }
+                            GlassCard(Modifier.width(132.dp), onClick = { folderDlg = true }) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(K2Icons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                    Text(if (folders.isEmpty()) "فولدر جديد" else "إدارة / جديد", style = MaterialTheme.typography.titleSmall)
+                                    Text(" ", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -847,23 +854,6 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun SectionHeader(text: String) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
-    }
-
-    @Composable
-    private fun SectionRow(emoji: String, label: String, n: Int, onClick: () -> Unit) {
-        Row(
-            Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) { Text(emoji) }
-            Spacer(Modifier.width(12.dp))
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text("$n", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-            Text("  ‹", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 
     private fun subtitle(e: Entry): String = when (e.type) {
@@ -1132,17 +1122,6 @@ class MainActivity : FragmentActivity() {
             },
             confirmButton = { TextButton(onClick = { addDialog = false }) { Text("إلغاء") } },
         )
-    }
-
-    @Composable
-    private fun RowScope.StatTile(label: String, n: Int) {
-        Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.14f)).padding(vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("$n", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
-        }
     }
 
     @Composable
