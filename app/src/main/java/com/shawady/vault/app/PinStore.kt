@@ -43,9 +43,19 @@ class PinStore(ctx: Context) {
         }
     }
 
-    /** Returns the vault key, or null when the PIN is wrong (the caller owns and must wipe the key). */
+    /**
+     * Returns the vault key, or null when the PIN is wrong (the caller owns and must wipe the key).
+     *
+     * The attempt is counted and persisted (commit, not apply) BEFORE the PIN is checked, and only a
+     * successful unlock resets the counter. Counting afterwards would let an attacker who can kill the
+     * process right after a wrong guess (before the async write lands) try PINs without ever reaching
+     * the limit.
+     */
     fun unlock(pin: CharArray): ByteArray? {
         if (!file.exists()) return null
+        val used = prefs.getInt("pin_fails", 0) + 1
+        // If the counter cannot be persisted we refuse to evaluate the PIN at all.
+        if (!prefs.edit().putInt("pin_fails", used).commit()) return null
         try {
             val o = JSONObject(file.readText())
             val salt = Base64.decode(o.getString("salt"), Base64.NO_WRAP)
@@ -53,14 +63,13 @@ class PinStore(ctx: Context) {
             val pk = VaultCrypto.deriveKey(pin, salt, KDF)
             try {
                 val key = VaultCrypto.decrypt(pk, inner, AAD)
-                prefs.edit().putInt("pin_fails", 0).apply()
+                prefs.edit().putInt("pin_fails", 0).commit()
                 return key
             } finally {
                 pk.fill(0)
             }
         } catch (e: Exception) {
-            val f = prefs.getInt("pin_fails", 0) + 1
-            if (f >= MAX_FAILS) clear() else prefs.edit().putInt("pin_fails", f).apply()
+            if (used >= MAX_FAILS) clear()
             return null
         }
     }

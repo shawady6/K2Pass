@@ -30,7 +30,24 @@ object VaultCrypto {
         val memoryKiB: Int = 65536,   // 64 MiB; raise on desktop, benchmark on the phone
         val iterations: Int = 3,
         val parallelism: Int = 2,
-    )
+    ) {
+        /**
+         * The parameters of an imported / pushed vault file are attacker-controlled and are used BEFORE
+         * the file is authenticated (the AAD check only happens after Argon2 has run), so reject values
+         * that would exhaust memory or CPU. Throws [IllegalArgumentException].
+         */
+        fun validate() {
+            require(parallelism in 1..MAX_PARALLELISM) { "Unsupported KDF parameters" }
+            require(iterations in 1..MAX_ITERATIONS) { "Unsupported KDF parameters" }
+            require(memoryKiB in (8 * parallelism)..MAX_MEMORY_KIB) { "Unsupported KDF parameters" }
+        }
+
+        companion object {
+            const val MAX_MEMORY_KIB = 262_144   // 256 MiB
+            const val MAX_ITERATIONS = 20
+            const val MAX_PARALLELISM = 16
+        }
+    }
 
     /** Serializable vault container (this is what is stored/synced on disk). */
     class VaultFile(
@@ -50,9 +67,10 @@ object VaultCrypto {
             fun fromJson(s: String): VaultFile {
                 val o = JSONObject(s)
                 require(o.getInt("v") == FORMAT_VERSION) { "Unsupported vault version" }
+                val kdf = KdfParams(o.getInt("m"), o.getInt("t"), o.getInt("p")).also { it.validate() }
                 return VaultFile(
                     o.getInt("v"),
-                    KdfParams(o.getInt("m"), o.getInt("t"), o.getInt("p")),
+                    kdf,
                     unb64(o.getString("salt")), unb64(o.getString("wk")), unb64(o.getString("data")),
                 )
             }
@@ -110,6 +128,7 @@ object VaultCrypto {
     // ---- primitives ----
 
     fun deriveKey(password: CharArray, salt: ByteArray, p: KdfParams): ByteArray {
+        p.validate()
         val pwBytes = Charsets.UTF_8.encode(CharBuffer.wrap(password)).let { bb ->
             ByteArray(bb.remaining()).also { bb.get(it) }
         }
