@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,7 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
     }
 
     var pcTarget by remember { mutableStateOf(prefs.pcTarget) }
+    var pcFound by remember { mutableStateOf("") }
     fun pushToPc(): Unit {
         val m = Regex("^([A-Za-z0-9_-]{43})@(.+)$").find(pcTarget) ?: run { status = "مفيش كمبيوتر مربوط."; return }
         val vault = rawVault() ?: run { status = "مفيش خزنة تتبعت."; return }
@@ -112,6 +114,44 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
         }.start()
     }
 
+    fun saveFound(ip: String, port: Int) {
+        val m = Regex("^([A-Za-z0-9_-]{43})@(.+)$").find(pcTarget) ?: return
+        pcTarget = "${m.groupValues[1]}@$ip:$port"; prefs.pcTarget = pcTarget
+        pcFound = "$ip:$port"
+    }
+    /** Looks for the PC app: first the saved address(es), then every host of this Wi-Fi's /24 networks. */
+    fun findPc(then: (() -> Unit)? = null) {
+        val t = PcAutoSync.parse(pcTarget) ?: run { status = "اربط الكمبيوتر الأول (امسح كود تطبيق الكمبيوتر)."; return }
+        status = "بدوّر على الكمبيوتر…"
+        Thread {
+            var hit: Pair<String, Int>? = t.second.firstOrNull { LanPushClient.probe(it.first, it.second, 800) }
+            if (hit == null) {
+                val port = t.second.firstOrNull()?.second ?: 8766
+                val prefixes = localIps().map { it.substringBeforeLast('.') }.distinct()
+                hit = LanPushClient.scan(prefixes, port).firstOrNull()?.let { it to port }
+            }
+            val h = hit
+            main.post {
+                if (h != null) { saveFound(h.first, h.second); status = "الكمبيوتر موجود على الشبكة ✔ (${h.first})"; then?.invoke() }
+                else { pcFound = ""; status = "الكمبيوتر مش لاقيه على الشبكة دي. اتأكد إنه فاتح تطبيق K2Pass وعلى نفس الواي فاي." }
+            }
+        }.start()
+    }
+    /** Phone -> PC only. */
+    fun sendOnly() { findPc { pushToPc() } }
+    fun pullNow() {
+        val t = PcAutoSync.parse(pcTarget) ?: return
+        status = "باسحب من الكمبيوتر…"
+        Thread {
+            var text: String? = null
+            for (a in t.second) { text = LanPushClient.pull(a.first, a.second, t.first, 4000); if (text != null) break }
+            val res = text?.let { PcAutoSync.mergeIncoming(VaultStore(ctx), it) }
+            main.post { status = when { text == null -> "الكمبيوتر مش متاح أو رده مش موثّق. دوّر عليه الأول."; res == true -> "اتسحبت خزنة الكمبيوتر واتدمجت ✔"; else -> "الخزنة مقفولة." } }
+        }.start()
+    }
+
+    /** PC -> phone only (needs the vault open). */
+    fun pullOnly() { if (Session.data == null) { status = "افتح الخزنة الأول."; return }; findPc { pullNow() } }
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
         val c = r.contents ?: return@rememberLauncherForActivityResult
         val m = Regex("^k2pair://([A-Za-z0-9_-]{43})(?:@(.+))?$").find(c.trim())
@@ -126,11 +166,19 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
             }
             if (!ok) { status = "عنوان الكمبيوتر مش على شبكة محلية."; return@rememberLauncherForActivityResult }
             pcTarget = "${m.groupValues[1]}@$hosts"; prefs.pcTarget = pcTarget
-            pushToPc()
+            // Both directions: we also serve our vault under this secret, so the PC can find and pull from us.
+            prefs.addLanSecret(m.groupValues[1])
+            start()
+            pcFound = ""
+            findPc()
         } else {
             prefs.addLanSecret(m.groupValues[1])
             if (start()) status = "اتربط ✔. سيب الشاشة دي مفتوحة، والإضافة هتلاقي الموبايل لوحدها."
         }
+    }
+    LaunchedEffect(Unit) {
+        if (prefs.lanSecrets.isNotEmpty() && server == null) start()      // paired: be findable from the moment this screen opens
+        if (pcTarget.isNotEmpty()) findPc()
     }
     DisposableEffect(Unit) { onDispose { server?.stop(); keepOn(false) } }
 
@@ -146,7 +194,15 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
             "المزامنة التلقائية: " + prefs.pcSyncNote + if (prefs.pcSyncMs > 0) " (" + SimpleDateFormat("d/M HH:mm", java.util.Locale.getDefault()).format(Date(prefs.pcSyncMs)) + ")" else "",
             style = MaterialTheme.typography.bodySmall,
         )
-        if (pcTarget.isNotEmpty()) OutlinedButton(onClick = { pushToPc() }, modifier = Modifier.fillMaxWidth()) { Text("📤 ابعت الخزنة لتطبيق الكمبيوتر") }
+        if (pcTarget.isNotEmpty()) {
+            Text(
+                if (pcFound.isNotEmpty()) "الكمبيوتر: لاقيه ✔ ($pcFound)" else "الكمبيوتر: لسه ما لاقيتوش",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(onClick = { findPc() }, modifier = Modifier.fillMaxWidth()) { Text("🔎 دوّر على الكمبيوتر") }
+            OutlinedButton(onClick = { sendOnly() }, modifier = Modifier.fillMaxWidth()) { Text("📤 ابعت خزنة الموبايل للكمبيوتر") }
+            OutlinedButton(onClick = { pullOnly() }, modifier = Modifier.fillMaxWidth()) { Text("📥 اسحب خزنة الكمبيوتر للموبايل") }
+        }
         if (prefs.lanSecrets.isNotEmpty() && server == null) {
             OutlinedButton(onClick = { if (start()) status = "المزامنة شغّالة. افتح الإضافة على الكمبيوتر." }, modifier = Modifier.fillMaxWidth()) {
                 Text("تشغيل المزامنة (الكمبيوتر مربوط قبل كده)")

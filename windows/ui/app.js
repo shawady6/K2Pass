@@ -62,7 +62,7 @@ async function load(k) {
   if (pend) { store.set('pending', null); if (!(await mergeIn(pend, true))) toast('خزنة الموبايل المعلّقة مختلفة، اتجاهلت'); else pushBack(true); }
   await purgeTrash();
   show('v-list'); render(); bump();
-  startSyncLoop(); syncPhone(false);
+  startSyncLoop(); ensureReceiver();
 }
 
 // ---- saving & merging (same rules as the phone: newest edit wins, losers go to history, deletes are final) ----
@@ -100,33 +100,55 @@ async function mergeIn(text, quiet) {
   return true;
 }
 
-// ---- continuous two-way sync with the phone: pull -> merge -> push back, every 15 s while the vault is open ----
-let syncing = false, lastScan = 0, syncTimer = null;
-async function syncPhone(manual) {
+// ---- phone sync: this app finds the phone, shows whether it is there, and YOU choose the direction ----
+let syncing = false, syncTimer = null, lanOn = false;
+const secretsList = () => store.get('secrets', []);
+function setPhoneStatus(addr) {
+  const el = $('phone-st'); if (!el) return;
+  el.textContent = addr ? `الموبايل: لاقيه ✔ (${addr})` : 'الموبايل: مش لاقيه (افتح شاشة المزامنة عليه والخزنة مفتوحة)';
+  el.className = 'st ' + (addr ? 'ok' : 'bad');
+}
+/** Keep our receiver running whenever we are paired, so the phone can find THIS PC too. */
+async function ensureReceiver() {
+  if (!T || lanOn || !secretsList().length) return;
+  try { await invoke('lan_start', { secrets: secretsList() }); lanOn = true; } catch { /* port busy: pairing screen retries */ }
+}
+async function findPhone() {
+  const hit = await invoke('phone_find', { secrets: secretsList() }).catch(() => null);
+  if (hit) { store.set('phoneAddr', hit.ip); setPhoneStatus(hit.ip); } else setPhoneStatus('');
+  return hit;
+}
+async function checkPhone() {
+  const addr = store.get('phoneAddr', ''); if (!T || !secretsList().length) { setPhoneStatus(''); return null; }
+  if (addr) { try { const t = await invoke('phone_pull', { addr, secrets: secretsList() }); setPhoneStatus(addr); return { ip: addr, vault: t }; } catch { /* moved: look again */ } }
+  return findPhone();
+}
+/** kind: 'pull' (phone -> PC), 'push' (PC -> phone) or 'both'. The newest edit of each entry wins whenever vaults are merged. */
+async function phoneAction(kind) {
   if (!T || syncing) return;
-  if (!key) { if (manual) toast('افتح الخزنة الأول'); return; }
-  const secrets = store.get('secrets', []);
-  if (!secrets.length) { if (manual) toast('اربط الموبايل الأول (زرار الموبايل فوق)'); return; }
+  if (!key) { toast('افتح الخزنة الأول'); return; }
+  if (!secretsList().length) { toast('اربط الموبايل الأول (زرار الموبايل فوق)'); return; }
   syncing = true; const btn = $('btn-sync'); btn.classList.add('busy');
   try {
-    let addr = store.get('phoneAddr', ''), text = null;
-    if (addr) { try { text = await invoke('phone_pull', { addr, secrets }); } catch { /* moved or off: look again */ } }
-    if (!text && (manual || Date.now() - lastScan > 60000)) {
-      lastScan = Date.now();
-      const hit = await invoke('phone_find', { secrets }).catch(() => null);
-      if (hit) { addr = hit.ip; store.set('phoneAddr', addr); text = hit.vault; }
+    const hit = await checkPhone();
+    if (!hit) { toast('مش لاقي الموبايل. افتح شاشة المزامنة عليه وخلّي الخزنة مفتوحة.'); return; }
+    const addr = hit.ip;
+    if (kind !== 'push') {
+      if (!(await mergeIn(hit.vault, true))) { toast('خزنة الموبايل مختلفة عن خزنة الكمبيوتر.'); return; }
+      if (kind === 'pull') { toast('اتسحبت خزنة الموبايل واتدمجت ✔'); return; }
     }
-    if (!text) { if (manual) toast('مش لاقي الموبايل. افتح شاشة المزامنة على الموبايل (والخزنة مفتوحة).'); return; }
-    if (!(await mergeIn(text, true))) { if (manual) toast('خزنة الموبايل مختلفة عن خزنة الكمبيوتر.'); return; }
-    // send back when we hold something the phone lacks (dirty) or when asked
-    if (store.get('dirty', false) || manual) {
-      const r = await pushBack(!manual);
-      if (manual && r === 'ok') toast('اتبادلت الخزنة مع الموبايل ✔');
-    } else if (manual) toast('الخزنتين متطابقتين ✔');
-  } catch (e) { if (manual) toast(String(e)); }
+    const r = await invoke('phone_push', { addr, secrets: secretsList(), vault: store.get('vault', '') }).catch((e) => { toast(String(e)); return null; });
+    if (r === 'ok') { store.set('dirty', false); toast(kind === 'both' ? 'اتبادلت الخزنة مع الموبايل ✔' : 'الخزنة اتبعتت للموبايل ✔'); }
+    else if (r === 'locked') toast('خزنة الموبايل مقفولة. افتحها وجرّب تاني.');
+  } catch (e) { toast(String(e)); }
   finally { syncing = false; btn.classList.remove('busy'); }
 }
-function startSyncLoop() { clearInterval(syncTimer); if (T) syncTimer = setInterval(() => syncPhone(false), 15000); }
+function startSyncLoop() { clearInterval(syncTimer); if (T && store.get('autoSync', false)) syncTimer = setInterval(() => { if (key && !syncing) phoneAction('both'); }, 20000); }
+function toggleSyncMenu(force) {
+  const m = $('sync-menu'); const show = force ?? m.classList.contains('hidden');
+  m.classList.toggle('hidden', !show);
+  if (show) { $('auto-sync').checked = store.get('autoSync', false); setPhoneStatus(''); $('phone-st').textContent = 'بدوّر على الموبايل…'; checkPhone(); }
+}
 
 function lock() { clearInterval(syncTimer); key = null; raw = []; entries = []; folders = []; openId = null; clearInterval(otpTimer); $('list').innerHTML = ''; $('detail').innerHTML = '<p class="empty">اختار عنصر من القايمة</p>'; $('q').value = ''; if (vaultFile) { show('v-unlock'); $('pw').focus(); } }
 
@@ -282,7 +304,12 @@ window.__k2push = onPushed;                                // test hook (plain-b
 
 $('btn-unlock').onclick = doUnlock; $('pw').onkeydown = (e) => { if (e.key === 'Enter') doUnlock(); };
 $('btn-lock').onclick = lock; $('s-pair').onclick = () => openPair(false); $('q').oninput = render; $('folder').onchange = () => { typeChip = ''; render(); };
-$('btn-pair').onclick = () => openPair(false); $('btn-sync').onclick = () => syncPhone(true); $('go-pair').onclick = () => openPair(true);
+$('btn-pair').onclick = () => openPair(false); $('btn-sync').onclick = (ev) => { ev.stopPropagation(); toggleSyncMenu(); };
+$('sync-pull').onclick = () => { toggleSyncMenu(false); phoneAction('pull'); };
+$('sync-push').onclick = () => { toggleSyncMenu(false); phoneAction('push'); };
+$('sync-both').onclick = () => { toggleSyncMenu(false); phoneAction('both'); };
+$('auto-sync').onchange = (e) => { store.set('autoSync', e.target.checked); startSyncLoop(); };
+document.addEventListener('click', (ev) => { const m = $('sync-menu'); if (m && !m.classList.contains('hidden') && !m.contains(ev.target)) m.classList.add('hidden'); }); $('go-pair').onclick = () => openPair(true);
 $('use-manual').onclick = manualPull;
 $('new-code').onclick = () => openPair(true);
 $('pair-back').onclick = () => { scanning++; if (key) show('v-set'); else if (vaultFile) show('v-unlock'); else show('v-import'); };

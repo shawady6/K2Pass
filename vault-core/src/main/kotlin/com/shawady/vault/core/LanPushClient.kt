@@ -49,6 +49,28 @@ object LanPushClient {
         null
     }
 
+    /** True when a K2Pass receiver (the PC app) answers GET /n at [host]:[port]. */
+    fun probe(host: String, port: Int, timeoutMs: Int = 600): Boolean = try {
+        val c = open("http://$host:$port/n", "GET", timeoutMs)
+        c.responseCode == 200 && c.inputStream.readBytes().toString(Charsets.UTF_8).trim().length == 32
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * Looks for the PC app on the same /24 networks ("192.168.1") by probing every host on [port]. Returns the hosts
+     * that answered. Only a probe: nothing secret is sent.
+     */
+    fun scan(prefixes: List<String>, port: Int, timeoutMs: Int = 400): List<String> {
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(64)
+        try {
+            val jobs = prefixes.flatMap { p -> (1..254).map { "$p.$it" } }.map { ip ->
+                pool.submit<String?> { if (probe(ip, port, timeoutMs)) ip else null }
+            }
+            return jobs.mapNotNull { runCatching { it.get() }.getOrNull() }
+        } finally { pool.shutdownNow() }
+    }
+
     private fun open(url: String, method: String, timeoutMs: Int) =
         (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method; connectTimeout = timeoutMs; readTimeout = timeoutMs

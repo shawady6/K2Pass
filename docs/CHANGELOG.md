@@ -236,3 +236,8 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 ## Android 1.11.1 / Windows 0.7.1
 - Windows syncs continuously while open (pull, merge, push back every 15 s) + "sync now" button; sends back after the phone pushes.
 - Phone waits 1.5 s before pulling the PC copy back after a push (PC needs time to merge).
+
+## Android 1.12.0 / Windows 0.8.0 — find each other, pick the direction
+- Both sides search the Wi-Fi for each other and show "found / not found".
+- You choose: phone->PC, PC->phone, or both (newest edit per entry wins). Windows: sync button menu; phone: buttons on the sync screen.
+- PC keeps its receiver on while paired; the phone serves as soon as the sync screen opens when paired. Auto sync on the PC is optional (off by default).
