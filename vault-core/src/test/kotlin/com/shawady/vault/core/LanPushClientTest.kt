@@ -35,7 +35,15 @@ class LanPushClientTest {
                         if (ok) got = data.toString(Charsets.UTF_8)
                         code = if (ok) 200 else 403; body = if (ok) "ok" else "denied"
                     }
-                    c.getOutputStream().apply { write("HTTP/1.1 $code X\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray()); flush() }
+                    // Responses to /v are signed the way the real server does it.
+                    val extra = if (req.startsWith("GET /v") && code == 200) {
+                        val rev = 1L
+                        "X-K2-Rev: $rev\r\nX-K2-Mac: " +
+                            VaultSync.responseMac(secret, nonce, rev, VaultSync.sha256(body.toByteArray())) + "\r\n"
+                    } else {
+                        ""
+                    }
+                    c.getOutputStream().apply { write("HTTP/1.1 $code X\r\nContent-Length: ${body.toByteArray().size}\r\n${extra}Connection: close\r\n\r\n$body".toByteArray()); flush() }
                     c.close()
                 }
             } catch (_: Exception) { }
@@ -60,7 +68,11 @@ class LanPushClientTest {
     }
 
     @Test fun pullsTheMergedVaultBack() {
-        assertEquals("""{"v":1,"wk":"m","data":"merged"}""", LanPushClient.pull("127.0.0.1", port, secret))
+        val p = LanPushClient.pull("127.0.0.1", port, secret)
+        assertEquals("""{"v":1,"wk":"m","data":"merged"}""", p?.json)
+        assertEquals(1L, p?.rev)
+        assertEquals(true, p?.signed)
+        // wrong secret: the request MAC does not match, so nothing is served
         assertEquals(null, LanPushClient.pull("127.0.0.1", port, ByteArray(32) { 7 }))
     }
 }

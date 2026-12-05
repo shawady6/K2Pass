@@ -25,10 +25,51 @@ object VaultMerge {
             byId[id] = when {
                 x == null -> y!!
                 y == null -> x
-                else -> mergeEntry(x, y)
+                // Usage is not content: the newest touch wins on both sides so the sort order converges.
+                else -> mergeEntry(x, y).copy(lastUsedAt = maxOf(x.lastUsedAt, y.lastUsedAt))
             }
         }
-        return VaultData(byId.values.sortedBy { it.id })
+        // Two-way merge is used as an equality/idempotency-friendly operation: the revision only ever
+        // moves forward, never invents a new one.
+        return VaultData(byId.values.sortedBy { it.id }, maxOf(a.rev, b.rev))
+    }
+
+    /**
+     * Three-way merge: [base] is the last state both devices agreed on. A field that only one side
+     * touched is taken from that side even if its clock is behind, which is what makes a skewed clock
+     * harmless (two-way merge by timestamp alone loses edits; see Dropbox Passwords' clock-skew post).
+     * Timestamps are only used to break a real conflict, and the losing version still goes to history.
+     */
+    fun merge3(base: VaultData?, local: VaultData, remote: VaultData): VaultData {
+        if (base == null) return merge(local, remote)
+        val b = base.entries.associateBy { it.id }
+        val l = local.entries.associateBy { it.id }
+        val r = remote.entries.associateBy { it.id }
+        val ids = (l.keys + r.keys + b.keys).toList()
+        val out = LinkedHashMap<String, Entry>()
+        for (id in ids) {
+            val bx = b[id]; val lx = l[id]; val rx = r[id]
+            val localChanged = !sameAs(bx, lx)
+            val remoteChanged = !sameAs(bx, rx)
+            val pick = when {
+                !localChanged && !remoteChanged -> lx ?: rx
+                localChanged && !remoteChanged -> lx
+                !localChanged && remoteChanged -> rx
+                lx == null -> rx
+                rx == null -> lx
+                else -> mergeEntry(lx, rx)
+            }
+            if (pick != null) out[id] = pick
+        }
+        val merged = out.values.sortedBy { it.id }
+        val changed = merged != local.entries || merged != remote.entries
+        return VaultData(merged, maxOf(local.rev, remote.rev) + if (changed) 1 else 0)
+    }
+
+    private fun sameAs(a: Entry?, b: Entry?): Boolean = when {
+        a == null && b == null -> true
+        a == null || b == null -> false
+        else -> a.sameContent(b)
     }
 
     private fun mergeEntry(x: Entry, y: Entry): Entry {

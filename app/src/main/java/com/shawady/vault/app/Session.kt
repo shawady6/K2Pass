@@ -43,10 +43,12 @@ object Session {
     fun persist(store: VaultStore, newData: VaultData) {
         val f = file ?: return
         val k = key ?: return
-        val nf = VaultCrypto.writePayload(f, k, newData.toBytes())
+        // Every local change moves the revision forward: LAN sync uses it to reject a stale copy.
+        val next = newData.bumped()
+        val nf = VaultCrypto.writePayload(f, k, next.toBytes())
         store.save(nf)
         file = nf
-        data = newData
+        data = next
         if (!quiet) onSaved?.invoke()
     }
 

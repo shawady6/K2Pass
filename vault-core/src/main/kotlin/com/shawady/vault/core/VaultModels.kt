@@ -25,6 +25,8 @@ data class Entry(
     val type: String = "login",
     val favorite: Boolean = false,
     val trashedAt: Long = 0L,
+    /** Epoch millis of the last time the user opened or copied this item (0 = never). Usage only, never content. */
+    val lastUsedAt: Long = 0L,
     val extra: Map<String, String> = emptyMap(),
 ) {
     /** Content equality ignoring history (used by merge to detect real conflicts). */
@@ -41,6 +43,7 @@ data class Entry(
         put("ts", updatedAt); put("del", deleted); put("cat", category)
         put("type", type); put("fav", favorite)
         if (trashedAt > 0L) put("trash", trashedAt)
+        if (lastUsedAt > 0L) put("used", lastUsedAt)
         if (extra.isNotEmpty()) put("extra", JSONObject(extra as Map<*, *>))
         if (history.isNotEmpty()) put("hist", JSONArray(history.map { it.toJson() }))
     }
@@ -60,6 +63,8 @@ data class Entry(
             type = o.optString("type", "login"),
             favorite = o.optBoolean("fav", false),
             trashedAt = o.optLong("trash", 0L),
+            // Absent in every vault written before 1.11.0: old files load with 0 and never need a migration.
+            lastUsedAt = o.optLong("used", 0L),
             extra = o.optJSONObject("extra")?.let { x ->
                 val m = LinkedHashMap<String, String>()
                 for (k in x.keys()) m[k] = x.getString(k)
@@ -72,14 +77,28 @@ data class Entry(
     }
 }
 
-data class VaultData(val entries: List<Entry>) {
+/**
+ * The whole vault. [rev] is a monotonic revision counter used by LAN sync to reject a stale copy
+ * (rollback protection); it is not part of any entry, so merging never fights over it.
+ */
+data class VaultData(val entries: List<Entry>, val rev: Long = 0L) {
     fun toBytes(): ByteArray =
-        JSONObject().put("entries", JSONArray(entries.map { it.toJson() })).toString().toByteArray(Charsets.UTF_8)
+        JSONObject().put("entries", JSONArray(entries.map { it.toJson() }))
+            .put("rev", rev)
+            .toString().toByteArray(Charsets.UTF_8)
+
+    /** Next revision after a local change: always ahead of what we had. */
+    fun bumped(): VaultData = copy(rev = rev + 1)
 
     companion object {
         fun fromBytes(b: ByteArray): VaultData {
-            val a = JSONObject(String(b, Charsets.UTF_8)).getJSONArray("entries")
-            return VaultData((0 until a.length()).map { Entry.fromJson(a.getJSONObject(it)) })
+            val o = JSONObject(String(b, Charsets.UTF_8))
+            val a = o.getJSONArray("entries")
+            return VaultData(
+                (0 until a.length()).map { Entry.fromJson(a.getJSONObject(it)) },
+                // Vaults written before 1.12.0 have no "rev".
+                o.optLong("rev", 0L),
+            )
         }
     }
 }

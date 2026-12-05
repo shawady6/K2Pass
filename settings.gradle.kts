@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ShawadyVault"
-include(":app", ":vault-core")
+include(":app", ":vault-core", ":drive-backup")

@@ -35,6 +35,12 @@ class K2PassApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Drive backup is inert until a client id is compiled in (K2_DRIVE_CLIENT_ID).
+        com.shawady.vault.drive.DriveConfig.clientId = BuildConfig.K2_DRIVE_CLIENT_ID
+        BackupReminder.ensureChannel(this)
+        BackupReminder.schedule(this, AppPrefs(this).driveReminder)
+        // LAN sync keeps serving after a restart if the user had it on.
+        if (AppPrefs(this).lanSyncOn) runCatching { SyncService.start(this) }
         ContextCompat.registerReceiver(
             this, screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED,
         )

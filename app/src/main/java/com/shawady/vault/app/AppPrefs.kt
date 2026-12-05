@@ -52,6 +52,31 @@ class AppPrefs(ctx: Context) {
         get() = p.getLong("backup_snooze", 0L)
         set(v) { p.edit().putLong("backup_snooze", v).apply() }
 
+    /** LAN sync keeps running in a foreground service once the user turns it on. */
+    var lanSyncOn: Boolean
+        get() = p.getBoolean("lan_sync_on", false)
+        set(v) { p.edit().putBoolean("lan_sync_on", v).apply() }
+
+    /** Drive backup is opt-in and off until the user connects an account. */
+    var driveEnabled: Boolean
+        get() = p.getBoolean("drive_enabled", false)
+        set(v) { p.edit().putBoolean("drive_enabled", v).apply() }
+
+    /** Weekly local notification. Off until the user turns it on (and grants notifications). */
+    var driveReminder: Boolean
+        get() = p.getBoolean("drive_reminder", false)
+        set(v) { p.edit().putBoolean("drive_reminder", v).apply() }
+
+    /** Epoch ms of the last successful Drive upload (0 = never). */
+    var lastDriveMs: Long
+        get() = p.getLong("drive_last", 0L)
+        set(v) { p.edit().putLong("drive_last", v).apply() }
+
+    /** Short result text of the last Drive attempt, shown in settings. */
+    var driveNote: String
+        get() = p.getString("drive_note", "") ?: ""
+        set(v) { p.edit().putString("drive_note", v).apply() }
+
     var copyTotp: Boolean
         get() = p.getBoolean("copy_totp", true)
         set(v) { p.edit().putBoolean("copy_totp", v).apply() }

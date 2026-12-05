@@ -1,6 +1,5 @@
 package com.shawady.vault.app
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -34,22 +31,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
- * K2Pass visual system ("glass dark"): deep midnight gradient background, translucent bordered cards,
- * violet -> cyan brand gradient, rounded shapes, IBM Plex Sans Arabic, one vector icon set.
- * Dark only, by design (owner's choice, 2026-11-01).
+ * K2Pass theme: dark only (owner's choice). Deep navy background with one soft glow, a single card surface,
+ * the violet -> cyan brand gradient, IBM Plex Sans Arabic and one vector icon set.
+ * Every size and colour a screen uses comes from [K2] / [K2Type] in Design.kt.
  */
 val BrandViolet = Color(0xFFA99BFF)
 val BrandCyan = Color(0xFF4FD1FF)
 val BrandBrush = Brush.linearGradient(listOf(BrandViolet, BrandCyan))
-private val Ink = Color(0xFF0E1330)
 
 /** Semantic colours shared with the Windows app and the extension (same hex values in their CSS tokens). */
 object K2Colors {
@@ -58,45 +53,40 @@ object K2Colors {
     val Good = Color(0xFF8CE99A)
     val Strong = Color(0xFF51CF66)
     val Fav = Color(0xFFFFC76B)
-    val OnPrimary = Ink
-    val NavBar = Color(0xFF161D3A)
+    val OnPrimary = K2.Ink
+    val NavBar = K2.NavBar
     val HeroBrush = Brush.linearGradient(listOf(Color(0xFF4A3FB5), Color(0xFF1E6FA0)))
 }
 
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFFA99BFF),
-    onPrimary = Ink,
-    primaryContainer = Color(0xFF332A73),
+    primary = K2.Primary,
+    onPrimary = K2.Ink,
+    primaryContainer = Color(0xFF2A2352),
     onPrimaryContainer = Color(0xFFE9E5FF),
-    secondary = Color(0xFF55CFFF),
+    secondary = K2.Cyan,
     onSecondary = Color(0xFF062536),
-    secondaryContainer = Color(0xFF223463),
+    secondaryContainer = Color(0xFF1E2C4E),
     onSecondaryContainer = Color(0xFFDDE7FF),
-    background = Color(0xFF0A0E1F),
-    onBackground = Color(0xFFF1F2FA),
-    surface = Color(0xFF12182E),
-    onSurface = Color(0xFFF1F2FA),
-    surfaceVariant = Color(0xFF1E2744),
-    onSurfaceVariant = Color(0xFFB0B9D0),
-    surfaceContainerLowest = Color(0xFF0A0E1F),
-    surfaceContainerLow = Color(0xFF10162B),
-    surfaceContainer = Color(0xFF141B34),
-    surfaceContainerHigh = Color(0xFF1A2240),
-    surfaceContainerHighest = Color(0xFF222B4D),
-    outline = Color(0xFF3B4564),
-    outlineVariant = Color(0xFF2A3350),
-    error = Color(0xFFFF727F),
+    background = K2.Bg,
+    onBackground = K2.Text,
+    surface = K2.Card,
+    onSurface = K2.Text,
+    surfaceVariant = K2.Field,
+    onSurfaceVariant = K2.Dim,
+    surfaceContainerLowest = K2.Bg,
+    surfaceContainerLow = Color(0xFF10162A),
+    surfaceContainer = K2.Card,
+    surfaceContainerHigh = Color(0xFF1A2137),
+    surfaceContainerHighest = Color(0xFF222A43),
+    outline = Color(0xFF39425E),
+    outlineVariant = Color(0xFF262E47),
+    error = K2.Danger,
+    onError = K2.Ink,
 )
-
-private val Plex = FontFamily(
-    Font(R.font.plex_arabic_regular, FontWeight.Normal),
-    Font(R.font.plex_arabic_medium, FontWeight.Medium),
-    Font(R.font.plex_arabic_bold, FontWeight.Bold),
-)
-
-private fun TextStyle.plex(w: FontWeight? = null) = copy(fontFamily = Plex, fontWeight = w ?: fontWeight)
 
 private val base = Typography()
+private fun TextStyle.plex(w: FontWeight? = null) = copy(fontFamily = K2Plex, fontWeight = w ?: fontWeight)
+
 private val K2Typography = Typography(
     displayLarge = base.displayLarge.plex(), displayMedium = base.displayMedium.plex(), displaySmall = base.displaySmall.plex(),
     headlineLarge = base.headlineLarge.plex(FontWeight.Bold), headlineMedium = base.headlineMedium.plex(FontWeight.Bold),
@@ -110,11 +100,11 @@ private val K2Typography = Typography(
 
 // extraSmall is what Material uses for text fields: leaving it at the 4dp default made them look square.
 private val K2Shapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(K2.FieldShape),
+    small = RoundedCornerShape(K2.FieldShape),
+    medium = RoundedCornerShape(K2.CardShape),
+    large = RoundedCornerShape(K2.CardShape),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -124,16 +114,17 @@ fun AppTheme(content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Box(
                 Modifier.fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF10163A), Color(0xFF0A0E1F), Color(0xFF080B18))))
+                    .background(K2.Bg)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF0D1226), K2.Bg, Color(0xFF080B16))))
                     .background(
                         Brush.radialGradient(
-                            listOf(Color(0x334F46E5), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(900f, 0f), radius = 900f,
+                            listOf(Color(0x2E4F46E5), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(880f, 40f), radius = 1000f,
                         ),
                     ),
             ) {
                 // The old Surface used to provide the default text colour; without it text fell back to black.
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) { content() }
+                CompositionLocalProvider(LocalContentColor provides K2.Text) { content() }
             }
         }
     }
@@ -159,9 +150,9 @@ fun LogoMark(size: Dp = 64.dp) {
 
 /** Rounded tile with a tinted icon (item types, list leading icons). */
 @Composable
-fun IconTile(icon: ImageVector, tint: Color, size: Dp = 46.dp) {
+fun IconTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(tint.copy(alpha = 0.18f)),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(tint.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
@@ -174,13 +165,16 @@ private val avatarColors = listOf(
 
 /** Letter tile for logins (colour derived from the name). */
 @Composable
-fun Avatar(name: String, size: Dp = 46.dp) {
+fun Avatar(name: String, size: Dp = 40.dp) {
     val c = Color(avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size])
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(c.copy(alpha = 0.18f)),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(c.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name.trim().take(1).uppercase().ifEmpty { "?" }, color = c, fontWeight = FontWeight.Bold)
+        Text(
+            name.trim().take(1).uppercase().ifEmpty { "?" },
+            style = K2Type.RowTitle.copy(fontSize = (size.value * 0.42f).sp, color = c),
+        )
     }
 }
 
@@ -189,25 +183,19 @@ fun Avatar(name: String, size: Dp = 46.dp) {
 fun GlassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(K2.CardShape),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.06f))
-    val border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.05f))))
-    if (onClick != null) {
-        Card(onClick = onClick, modifier = modifier, shape = shape, colors = colors, border = border, content = content)
-    } else {
-        Card(modifier = modifier, shape = shape, colors = colors, border = border, content = content)
-    }
+    K2Card(modifier, onClick = onClick, content = content)
 }
 
-/** A titled glass card used to group related controls. */
+/** A titled card used to group related controls: label above the card, content inside. */
 @Composable
 fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            content()
+    Column(Modifier.fillMaxWidth()) {
+        K2GroupHeader(title)
+        K2Card(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(K2.M)) { content() }
         }
     }
 }
