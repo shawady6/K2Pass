@@ -58,3 +58,6 @@ button.danger{border-color:rgba(255,114,127,.35)}
 .toast{border:1px solid var(--line)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+
+#btn-sync.busy svg { animation: k2spin 1s linear infinite; }
+@keyframes k2spin { to { transform: rotate(360deg); } }

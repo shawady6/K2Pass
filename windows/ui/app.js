@@ -62,6 +62,7 @@ async function load(k) {
   if (pend) { store.set('pending', null); if (!(await mergeIn(pend, true))) toast('خزنة الموبايل المعلّقة مختلفة، اتجاهلت'); else pushBack(true); }
   await purgeTrash();
   show('v-list'); render(); bump();
+  startSyncLoop(); syncPhone(false);
 }
 
 // ---- saving & merging (same rules as the phone: newest edit wins, losers go to history, deletes are final) ----
@@ -99,7 +100,35 @@ async function mergeIn(text, quiet) {
   return true;
 }
 
-function lock() { key = null; raw = []; entries = []; folders = []; openId = null; clearInterval(otpTimer); $('list').innerHTML = ''; $('detail').innerHTML = '<p class="empty">اختار عنصر من القايمة</p>'; $('q').value = ''; if (vaultFile) { show('v-unlock'); $('pw').focus(); } }
+// ---- continuous two-way sync with the phone: pull -> merge -> push back, every 15 s while the vault is open ----
+let syncing = false, lastScan = 0, syncTimer = null;
+async function syncPhone(manual) {
+  if (!T || syncing) return;
+  if (!key) { if (manual) toast('افتح الخزنة الأول'); return; }
+  const secrets = store.get('secrets', []);
+  if (!secrets.length) { if (manual) toast('اربط الموبايل الأول (زرار الموبايل فوق)'); return; }
+  syncing = true; const btn = $('btn-sync'); btn.classList.add('busy');
+  try {
+    let addr = store.get('phoneAddr', ''), text = null;
+    if (addr) { try { text = await invoke('phone_pull', { addr, secrets }); } catch { /* moved or off: look again */ } }
+    if (!text && (manual || Date.now() - lastScan > 60000)) {
+      lastScan = Date.now();
+      const hit = await invoke('phone_find', { secrets }).catch(() => null);
+      if (hit) { addr = hit.ip; store.set('phoneAddr', addr); text = hit.vault; }
+    }
+    if (!text) { if (manual) toast('مش لاقي الموبايل. افتح شاشة المزامنة على الموبايل (والخزنة مفتوحة).'); return; }
+    if (!(await mergeIn(text, true))) { if (manual) toast('خزنة الموبايل مختلفة عن خزنة الكمبيوتر.'); return; }
+    // send back when we hold something the phone lacks (dirty) or when asked
+    if (store.get('dirty', false) || manual) {
+      const r = await pushBack(!manual);
+      if (manual && r === 'ok') toast('اتبادلت الخزنة مع الموبايل ✔');
+    } else if (manual) toast('الخزنتين متطابقتين ✔');
+  } catch (e) { if (manual) toast(String(e)); }
+  finally { syncing = false; btn.classList.remove('busy'); }
+}
+function startSyncLoop() { clearInterval(syncTimer); if (T) syncTimer = setInterval(() => syncPhone(false), 15000); }
+
+function lock() { clearInterval(syncTimer); key = null; raw = []; entries = []; folders = []; openId = null; clearInterval(otpTimer); $('list').innerHTML = ''; $('detail').innerHTML = '<p class="empty">اختار عنصر من القايمة</p>'; $('q').value = ''; if (vaultFile) { show('v-unlock'); $('pw').focus(); } }
 
 const subtitle = (e) => e.user || (e.extra && (e.extra.host || e.extra.ssid)) || '';
 const folderName = (e) => (folders.find((x) => folderKey(x) === e.cat) || {}).title || '';
@@ -233,7 +262,8 @@ async function onPushed(text, pulled) {
     if (key) {
       if (await mergeIn(text, false)) {
         msg('وصلت الخزنة من الموبايل واتدمجت ✔', 'ok');
-        if (pulled && (await pushBack(true)) === 'ok') msg('اتبادلت الخزنة مع الموبايل في الاتجاهين ✔', 'ok');
+        if (pulled) { if ((await pushBack(true)) === 'ok') msg('اتبادلت الخزنة مع الموبايل في الاتجاهين ✔', 'ok'); }
+        else schedulePush();                                    // the phone pushed to us: send our side back too
         return;
       }
       if (!confirm('الخزنة اللي جاية من الموبايل مختلفة عن خزنة الكمبيوتر. تستبدل خزنة الكمبيوتر بيها؟')) { msg('اتلغى الاستبدال.', 'bad'); return; }
@@ -252,7 +282,7 @@ window.__k2push = onPushed;                                // test hook (plain-b
 
 $('btn-unlock').onclick = doUnlock; $('pw').onkeydown = (e) => { if (e.key === 'Enter') doUnlock(); };
 $('btn-lock').onclick = lock; $('s-pair').onclick = () => openPair(false); $('q').oninput = render; $('folder').onchange = () => { typeChip = ''; render(); };
-$('btn-pair').onclick = () => openPair(false); $('go-pair').onclick = () => openPair(true);
+$('btn-pair').onclick = () => openPair(false); $('btn-sync').onclick = () => syncPhone(true); $('go-pair').onclick = () => openPair(true);
 $('use-manual').onclick = manualPull;
 $('new-code').onclick = () => openPair(true);
 $('pair-back').onclick = () => { scanning++; if (key) show('v-set'); else if (vaultFile) show('v-unlock'); else show('v-import'); };

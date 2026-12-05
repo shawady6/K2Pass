@@ -232,3 +232,7 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 - /v answers are signed (X-K2-Mac) on both sides; unsigned answers are refused.
 - New: PC pushes its merged vault to the phone (POST /push on the phone; 409 when the phone vault is locked). Windows pulls, merges, pushes back: two-way exchange, newest edit per entry wins.
 - Update both apps together.
+
+## Android 1.11.1 / Windows 0.7.1
+- Windows syncs continuously while open (pull, merge, push back every 15 s) + "sync now" button; sends back after the phone pushes.
+- Phone waits 1.5 s before pulling the PC copy back after a push (PC needs time to merge).

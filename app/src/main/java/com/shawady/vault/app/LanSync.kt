@@ -200,6 +200,8 @@ object PcAutoSync {
         for (a in addrs) { res = LanPushClient.push(a.first, a.second, secret, vault, 2500); if (res != LanPushClient.Result.UNREACHABLE) { host = a; break } }
         val note = when (res) {
             LanPushClient.Result.OK -> {
+                // The PC merges what we just sent and republishes; asking at once would return its stale copy.
+                Thread.sleep(1500)
                 val back = LanPushClient.pull(host!!.first, host.second, secret, 4000)
                 if (back != null && mergeBack(store, back)) ui.post(onMerged)
                 "تمت المزامنة مع الكمبيوتر"
