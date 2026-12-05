@@ -63,10 +63,22 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
         if (server != null) return true
         val ips = localIps()
         if (ips.isEmpty()) { status = "مفيش شبكة محلية. وصّل الموبايل بنفس الواي فاي اللي عليه الكمبيوتر (أو شغّل هوت سبوت)."; return false }
-        val s = LanSyncServer({ prefs.lanSecrets.map { Base64.decode(it, Base64.URL_SAFE) } }, rawVault) { ev ->
-            val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
-            main.post { status = if (ev == "served") "الكمبيوتر سحب الخزنة ($t)" else "محاولة مرفوضة ($t)" }
-        }
+        val s = LanSyncServer(
+            { prefs.lanSecrets.map { Base64.decode(it, Base64.URL_SAFE) } },
+            rawVault,
+            { ev ->
+                val t = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+                main.post {
+                    status = when (ev) {
+                        "served" -> "الكمبيوتر سحب الخزنة ($t)"
+                        "received" -> "الكمبيوتر بعتلك خزنته واتدمجت ($t)"
+                        else -> "محاولة مرفوضة ($t)"
+                    }
+                }
+            },
+            // The PC pushes its (merged) vault here: merge it into the open vault; refuse (409) while locked.
+            { json -> PcAutoSync.mergeIncoming(VaultStore(ctx), json) },
+        )
         val port = s.start()
         server = s; addr = "${ips.first()}:$port"; keepOn(true)
         return true
@@ -202,6 +214,13 @@ object PcAutoSync {
     }
 
     /** Merge the PC's vault into the open vault; true when something changed. Needs the vault unlocked. */
+    /** For a vault pushed to us by the PC: true when it was taken (merged or already identical), false when the vault is locked/unreadable. */
+    fun mergeIncoming(store: VaultStore, text: String): Boolean {
+        if (Session.data == null || Session.keyCopy() == null) return false
+        mergeBack(store, text)
+        return true
+    }
+
     private fun mergeBack(store: VaultStore, text: String): Boolean {
         val local = Session.data ?: return false
         val k = Session.keyCopy() ?: return false

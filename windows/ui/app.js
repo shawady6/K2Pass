@@ -59,7 +59,7 @@ async function load(k) {
   key = k;
   derive();
   const pend = store.get('pending', null);
-  if (pend) { store.set('pending', null); if (!(await mergeIn(pend, true))) toast('خزنة الموبايل المعلّقة مختلفة، اتجاهلت'); }
+  if (pend) { store.set('pending', null); if (!(await mergeIn(pend, true))) toast('خزنة الموبايل المعلّقة مختلفة، اتجاهلت'); else pushBack(true); }
   await purgeTrash();
   show('v-list'); render(); bump();
 }
@@ -71,7 +71,21 @@ async function saveFile(f, entriesRaw, dirty) {
   store.set('vault', text); store.set('dirty', dirty); publish(text);
   derive(); render();
 }
-async function commit(newRaw) { await saveFile(await writeEntries(vaultFile, key, newRaw), newRaw, true); }
+async function commit(newRaw) { await saveFile(await writeEntries(vaultFile, key, newRaw), newRaw, true); schedulePush(); }
+
+// ---- two-way exchange: after we pulled from the phone (and merged), send our merged vault back; newest edit per entry wins on both sides ----
+let pushTimer = null;
+function schedulePush() { clearTimeout(pushTimer); if (T && store.get('phoneAddr', '')) pushTimer = setTimeout(() => pushBack(true), 3000); }
+async function pushBack(quiet) {
+  const addr = store.get('phoneAddr', ''); const text = store.get('vault', '');
+  if (!T || !addr || !text) return;
+  try {
+    const r = await invoke('phone_push', { addr, secrets: store.get('secrets', []), vault: text });
+    if (r === 'ok') { store.set('dirty', false); if (!quiet) toast('الخزنة اتبعتت للموبايل ✔'); return 'ok'; }
+    if (!quiet) toast('الموبايل مقفول. افتح الخزنة عليه وجرّب تاني.');
+    return 'locked';
+  } catch (e) { if (!quiet) toast(String(e)); }
+}
 
 /** Merge a vault file received from the phone into the open vault. Returns false when it belongs to a different vault. */
 async function mergeIn(text, quiet) {
@@ -202,7 +216,7 @@ async function scanLoop() {
   while (me === scanning && !$('v-pair').classList.contains('hidden')) {
     try {
       const hit = await invoke('phone_find', { secrets: store.get('secrets', []) });
-      if (hit && me === scanning) { scanning++; return onPushed(hit.vault); }
+      if (hit && me === scanning) { scanning++; store.set('phoneAddr', hit.ip); return onPushed(hit.vault, true); }
     } catch { /* retry */ }
     await new Promise((r) => setTimeout(r, 2500));
   }
@@ -210,14 +224,18 @@ async function scanLoop() {
 async function manualPull() {
   const a = $('manual').value.trim(); if (!a) return;
   msg('بكلّم الموبايل…');
-  try { scanning++; await onPushed(await invoke('phone_pull', { addr: a, secrets: store.get('secrets', []) })); }
+  try { scanning++; store.set('phoneAddr', a); await onPushed(await invoke('phone_pull', { addr: a, secrets: store.get('secrets', []) }), true); }
   catch (e) { msg(String(e), 'bad'); scanLoop(); }
 }
-async function onPushed(text) {
+async function onPushed(text, pulled) {
   try {
     const f = parseVaultFile(text);
     if (key) {
-      if (await mergeIn(text, false)) { msg('وصلت الخزنة من الموبايل واتدمجت ✔', 'ok'); return; }
+      if (await mergeIn(text, false)) {
+        msg('وصلت الخزنة من الموبايل واتدمجت ✔', 'ok');
+        if (pulled && (await pushBack(true)) === 'ok') msg('اتبادلت الخزنة مع الموبايل في الاتجاهين ✔', 'ok');
+        return;
+      }
       if (!confirm('الخزنة اللي جاية من الموبايل مختلفة عن خزنة الكمبيوتر. تستبدل خزنة الكمبيوتر بيها؟')) { msg('اتلغى الاستبدال.', 'bad'); return; }
       lock(); store.set('pending', null);                      // a different vault: replace it
     } else if (store.get('dirty', false) && vaultFile) {

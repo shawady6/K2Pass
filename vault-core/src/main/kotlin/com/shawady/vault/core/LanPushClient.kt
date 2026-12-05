@@ -30,14 +30,21 @@ object LanPushClient {
         }
     }
 
-    /** The PC's current (merged) vault file: GET /n, then GET /v?a=<nonce>.<hex HMAC-SHA256(secret,"v|"+nonce)>. Null on any failure. */
+    /**
+     * The PC's current (merged) vault file: GET /n, then GET /v?a=<nonce>.<hex HMAC-SHA256(secret,"v|"+nonce)>.
+     * The answer must carry a valid X-K2-Mac, otherwise it is refused (null): anything on the Wi-Fi could answer otherwise.
+     */
     fun pull(host: String, port: Int, secret: ByteArray, timeoutMs: Int = 5000): String? = try {
         val nonce = open("http://$host:$port/n", "GET", timeoutMs).let { c ->
             if (c.responseCode != 200) return null
             c.inputStream.readBytes().toString(Charsets.UTF_8).trim()
         }
         val c = open("http://$host:$port/v?a=$nonce." + LanSyncServer.macHex(secret, "v|$nonce"), "GET", timeoutMs)
-        if (c.responseCode == 200) c.inputStream.readBytes().toString(Charsets.UTF_8) else null
+        if (c.responseCode != 200) null
+        else {
+            val body = c.inputStream.readBytes()
+            if (LanSyncServer.verifyResponse(secret, nonce, body, c.getHeaderField("X-K2-Mac"))) body.toString(Charsets.UTF_8) else null
+        }
     } catch (e: Exception) {
         null
     }

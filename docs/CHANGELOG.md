@@ -227,3 +227,8 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 
 ## Android 1.10.2 / Windows 0.6.1
 - Rolled back 1.12.0 and Windows 0.7.0 on main (kept on branch feat/1.12.0-review for a file-by-file review). versionCode 39 so it installs over 1.12.0 without uninstalling.
+
+## Android 1.11.0 / Windows 0.7.0 — sync v2
+- /v answers are signed (X-K2-Mac) on both sides; unsigned answers are refused.
+- New: PC pushes its merged vault to the phone (POST /push on the phone; 409 when the phone vault is locked). Windows pulls, merges, pushes back: two-way exchange, newest edit per entry wins.
+- Update both apps together.

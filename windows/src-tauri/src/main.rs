@@ -143,7 +143,28 @@ fn phone_pull(addr: String, secrets: Vec<String>) -> Result<String, String> {
             Ok(v) => return Ok(v),
             Err(k2_lan::client::PullError::Denied) => continue,
             Err(k2_lan::client::PullError::NoServer) => return Err("مفيش سيرفر K2Pass على العنوان ده. افتح شاشة المزامنة على الموبايل وامسح الكود.".into()),
+            Err(k2_lan::client::PullError::Unsigned) => return Err("رد الموبايل مش موقّع. حدّث تطبيق الموبايل لنفس نسخة الويندوز.".into()),
             Err(_) => return Err("رد غير متوقع من الموبايل.".into()),
+        }
+    }
+    Err("الموبايل رفض الكود. امسح كود جديد.".into())
+}
+
+/// PC → phone: send the merged vault file back to the phone (so both end up with the newest of each entry).
+/// Returns "ok", "locked" (phone vault is locked, retry later) or an error text.
+#[tauri::command(async)]
+fn phone_push(addr: String, secrets: Vec<String>, vault: String) -> Result<String, String> {
+    let (host, port) = match addr.trim().split_once(':') {
+        Some((h, p)) => (h.to_string(), p.parse().unwrap_or(k2_lan::client::PHONE_PORT)),
+        None => (addr.trim().to_string(), k2_lan::client::PHONE_PORT),
+    };
+    for k in keys(&secrets) {
+        match k2_lan::client::push(&host, port, &k, &vault) {
+            Ok(()) => return Ok("ok".into()),
+            Err(k2_lan::client::PullError::Denied) => continue,
+            Err(k2_lan::client::PullError::Locked) => return Ok("locked".into()),
+            Err(k2_lan::client::PullError::NoServer) => return Err("الموبايل مش متاح على العنوان ده.".into()),
+            Err(_) => return Err("الموبايل ما قبلش الخزنة.".into()),
         }
     }
     Err("الموبايل رفض الكود. امسح كود جديد.".into())
@@ -249,7 +270,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Lan::default())
         .manage(Ext { dir, version: bundle.version, id, vault, server: Mutex::new(server) })
-        .invoke_handler(tauri::generate_handler![lan_start, lan_stop, new_secret, phone_find, phone_pull, vault_publish, ext_info, ext_open_folder, allow_firewall, update_check, update_install, app_version, backup_save])
+        .invoke_handler(tauri::generate_handler![lan_start, lan_stop, new_secret, phone_find, phone_pull, phone_push, vault_publish, ext_info, ext_open_folder, allow_firewall, update_check, update_install, app_version, backup_save])
         .run(tauri::generate_context!())
         .expect("error while running K2Pass");
 }

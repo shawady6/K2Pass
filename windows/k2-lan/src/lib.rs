@@ -36,13 +36,16 @@ pub fn new_secret() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
 }
 
-fn authorised(secrets: &[Vec<u8>], tag: &str, nonce: &str, given: &str) -> bool {
+/// The paired secret that signed this request, if any (checked against every secret, constant time per secret).
+fn authorised(secrets: &[Vec<u8>], tag: &str, nonce: &str, given: &str) -> Option<Vec<u8>> {
     let msg = format!("{tag}|{nonce}");
-    let mut ok = false;
+    let mut found = None;
     for s in secrets {
-        ok |= bool::from(mac_hex(s, &msg).as_bytes().ct_eq(given.as_bytes()));
+        if bool::from(mac_hex(s, &msg).as_bytes().ct_eq(given.as_bytes())) {
+            found = Some(s.clone());
+        }
     }
-    ok
+    found
 }
 
 pub struct Receiver {
@@ -86,14 +89,18 @@ impl Receiver {
                         let a = query.split('&').find_map(|kv| kv.strip_prefix("a=")).unwrap_or("");
                         let (nonce, given) = a.split_once('.').unwrap_or(("", ""));
                         let fresh = nonces.lock().unwrap().remove(nonce).map(|t| t.elapsed() < NONCE_TTL).unwrap_or(false);
-                        if !fresh || !authorised(&secrets, "v", nonce, given) {
+                        let secret = if fresh { authorised(&secrets, "v", nonce, given) } else { None };
+                        let Some(secret) = secret else {
                             std::thread::sleep(Duration::from_millis(400));
                             respond(req, 403, "denied");
                             continue;
-                        }
+                        };
                         match provider.lock().unwrap().clone() {
                             Some(v) => {
-                                respond(req, 200, &v);
+                                // Signed with the pairing secret so the phone can tell this really came from us.
+                                let mac = client::response_mac(&secret, nonce, v.as_bytes());
+                                let hdr = tiny_http::Header::from_bytes(&b"X-K2-Mac"[..], mac.as_bytes()).unwrap();
+                                let _ = req.respond(tiny_http::Response::from_string(v).with_header(hdr));
                                 on_served();
                             }
                             None => respond(req, 404, "no vault"),
@@ -103,7 +110,7 @@ impl Receiver {
                         let a = query.split('&').find_map(|kv| kv.strip_prefix("a=")).unwrap_or("");
                         let (nonce, given) = a.split_once('.').unwrap_or(("", ""));
                         let fresh = nonces.lock().unwrap().remove(nonce).map(|t| t.elapsed() < NONCE_TTL).unwrap_or(false);
-                        if !fresh || !authorised(&secrets, "p", nonce, given) {
+                        if !fresh || authorised(&secrets, "p", nonce, given).is_none() {
                             std::thread::sleep(Duration::from_millis(400));
                             respond(req, 403, "denied");
                             continue;
@@ -148,6 +155,19 @@ mod tests {
     }
     fn post(port: u16, a: &str, body: &str) -> (u16, String) {
         http(port, &format!("POST /push?a={a} HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()))
+    }
+
+    /// A pull answer carries an X-K2-Mac that verifies for the right secret only.
+    fn hdr_ok(port: u16, secret: &[u8]) -> bool {
+        let (_, n) = http(port, "GET /n HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        let a = format!("{n}.{}", mac_hex(secret, &format!("v|{n}")));
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(format!("GET /v?a={a} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        let mac = out.to_lowercase().split("x-k2-mac: ").nth(1).and_then(|x| x.lines().next()).unwrap_or("").trim().to_string();
+        let body = out.split("\r\n\r\n").nth(1).unwrap_or("");
+        client::verify_response(secret, &n, body.as_bytes(), &mac) && !client::verify_response(&[1u8; 32], &n, body.as_bytes(), &mac)
     }
 
     #[test]
@@ -198,6 +218,7 @@ mod tests {
         assert_eq!(c, 200);
         assert!(body.contains("merged"));
         assert_eq!(*served.lock().unwrap(), 1);
+        assert!(hdr_ok(r.port, &secret));
         // a push-signature is not valid for pulling
         let (_, n5) = http(r.port, "GET /n HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
         let wrongtag = format!("{n5}.{}", mac_hex(&secret, &format!("p|{n5}")));
