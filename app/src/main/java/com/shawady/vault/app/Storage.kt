@@ -22,8 +22,6 @@ class VaultStore(ctx: Context) {
     private val preImportFile = File(dir, "vault.json.pre-import")
     private val prefs = ctx.getSharedPreferences("vault_prefs", Context.MODE_PRIVATE)
 
-    fun appContext(): Context = appCtx
-
     fun exists(): Boolean = vaultFile.exists()
     fun rawJson(): String = vaultFile.readText()
     fun load(): VaultCrypto.VaultFile = try {

@@ -1,26 +1,29 @@
 package com.shawady.vault.app
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,9 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shawady.vault.core.Entry
 import com.shawady.vault.core.Totp
 import kotlinx.coroutines.delay
@@ -51,9 +52,6 @@ import java.util.UUID
  *  - [prefill]: initial values for a new item (title / url / username / password / category).
  *  - [autoGenerate]: start with a freshly generated password (sign-up forms).
  *  - [allowTypes]: show the item-type chooser (new items only; autofill pages are always logins).
- *
- * Layout rule: a fixed header, one scrollable body of grouped cards, and a fixed footer with save / cancel,
- * so the save button is always reachable and every field keeps its label.
  */
 @Composable
 fun EntryEditor(
@@ -93,7 +91,6 @@ fun EntryEditor(
     var symbols by remember { mutableStateOf(true) }
     var err by remember { mutableStateOf<String?>(null) }
     var historyOpen by remember { mutableStateOf(false) }
-    var typeDlg by remember { mutableStateOf(false) }
     val scanLauncher = androidx.activity.compose.rememberLauncherForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { r ->
         val c = r.contents
         if (c != null) {
@@ -115,246 +112,163 @@ fun EntryEditor(
     var confirmLeave by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = dirty) { confirmLeave = true }
 
-    fun doSave() {
-        val t = title.trim()
-        if (t.isEmpty()) {
-            err = "اكتب اسم"
-            return
-        }
-        val now = System.currentTimeMillis()
-        val isLogin = type == "login"
-        val un = if (info.creds && info.hasUser) username.trim() else ""
-        val pw = if (info.creds) password else ""
-        val u = if (isLogin) url.trim() else ""
-        val tp = if (isLogin) totp.trim().ifEmpty { null } else null
-        val keys = info.fields.map { it.key }
-        val ex: Map<String, String> = extra.filter {
-            (it.key in keys || (type == "note" && it.key == VOICE_KEY) || (type == "login" && it.key == URLS_KEY)) && it.value.isNotBlank()
-        }.toMap()
-        val e = if (orig == null) {
-            Entry(
-                id = UUID.randomUUID().toString(), title = t, username = un, password = pw, url = u,
-                notes = notes, totpSecret = tp, updatedAt = now, category = cat, type = type,
-                favorite = fav, extra = ex,
-            )
-        } else {
-            val content = orig.title != t || orig.username != un || orig.password != pw ||
-                orig.url != u || orig.notes != notes || orig.totpSecret != tp || orig.extra != ex
-            val meta = orig.category != cat || orig.favorite != fav
-            if (!content && !meta) {
-                orig
-            } else {
-                val hist = if (content) (listOf(orig.copy(history = emptyList()).withoutVoice()) + orig.history).take(20) else orig.history
-                orig.copy(
-                    title = t, username = un, password = pw, url = u, notes = notes, totpSecret = tp,
-                    extra = ex, category = cat, favorite = fav, updatedAt = now, history = hist,
-                )
-            }
-        }
-        onSave(e)
-    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(heading, style = MaterialTheme.typography.titleLarge)
 
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = K2.L),
-            verticalArrangement = Arrangement.spacedBy(K2.M),
-        ) {
-            K2Header(
-                title = heading,
-                subtitle = info.label,
-                onBack = { if (dirty) confirmLeave = true else onCancel() },
-                actions = { if (onDelete != null) K2IconButton(K2Icons.Delete, "نقل للمهملات", onDelete, tint = K2.Danger) },
-            )
-
-            // Type + name: always the first two things on the screen.
-            K2Group {
-                K2Row(
-                    title = "النوع",
-                    subtitle = info.label,
-                    leading = { IconTile(info.icon, info.color) },
-                    trailing = { K2Chevron() },
-                    onClick = { if (orig == null && allowTypes) typeDlg = true },
-                )
-                K2Divider()
-                Box(Modifier.padding(K2.L)) {
-                    K2Field(
-                        label = if (info.creds && !info.isIt) "اسم الحساب" else "الاسم",
-                        value = title, onChange = { title = it; err = null },
-                        placeholder = "مثال: Gmail — شغل", modifier = Modifier.fillMaxWidth(),
+        if (orig == null && allowTypes) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (t in EntryTypes.all) {
+                    FilterChip(
+                        selected = type == t.id, onClick = { type = t.id }, label = { Text(t.short) },
+                        leadingIcon = { Icon(t.icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     )
                 }
             }
+        }
 
-            if (info.isIt) {
-                K2GroupHeader("بيانات الجهاز / الشبكة")
-                K2Card {
-                    for (f in info.fields) ExtraField(f, extra, shown)
-                }
+        OutlinedTextField(
+            colors = k2FieldColors(),
+            value = title, onValueChange = { title = it },
+            label = { Text(if (info.creds && !info.isIt) "اسم الحساب" else "الاسم") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = fav, onCheckedChange = { fav = it })
+            Text("مفضل")
+        }
+
+        Text("الفولدر", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FolderPicker(selected = cat, onSelect = { cat = it }, newFolders = newFolders)
+
+        if (info.isIt) for (f in info.fields) ExtraField(f, extra, shown)
+
+        if (info.creds) {
+            if (info.hasUser) {
+                OutlinedTextField(
+                    colors = k2FieldColors(),
+                    value = username, onValueChange = { username = it }, label = { Text("اسم المستخدم / الإيميل") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
             }
+            SecretField(info.passLabel, password, { password = it }, showPass, { showPass = !showPass })
+            if (password.isNotEmpty()) StrengthBar(password)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (info.hasUser) TextButton(onClick = { copySensitive(ctx, "username", username) }) { Text("نسخ المستخدم") }
+                TextButton(onClick = { copySensitive(ctx, "password", password) }) { Text("نسخ الباسورد") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { password = PasswordGenerator.generate(len.toInt(), symbols); showPass = true }) { Text("توليد") }
+                Checkbox(checked = symbols, onCheckedChange = { symbols = it })
+                Text("رموز")
+                Text("   الطول ${len.toInt()}")
+            }
+            Slider(value = len, onValueChange = { len = it }, valueRange = 8f..48f)
+            if (type == "login") {
+                OutlinedTextField(
+                    colors = k2FieldColors(),
+                    value = url, onValueChange = { url = it },
+                    label = { Text("الرابط: https://site.com أو androidapp://com.package") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    colors = k2FieldColors(),
+                    value = extra[URLS_KEY] ?: "", onValueChange = { extra[URLS_KEY] = it },
+                    label = { Text("روابط / تطبيقات تانية لنفس الحساب (واحد في السطر)") },
+                    placeholder = { Text("androidapp://com.facebook.katana") },
+                    minLines = 2, modifier = Modifier.fillMaxWidth(),
+                )
+                SecretField("مفتاح TOTP (base32 أو otpauth://)", totp, { totp = it }, showTotp, { showTotp = !showTotp })
+                OutlinedButton(onClick = {
+                    scanLauncher.launch(
+                        com.journeyapps.barcodescanner.ScanOptions()
+                            .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                            .setPrompt("وجّه الكاميرا على QR بتاع التحقق بخطوتين")
+                            .setBeepEnabled(false).setOrientationLocked(false),
+                    )
+                }) { Text("📷 مسح QR") }
+                if (totp.isNotBlank()) TotpLive(totp)
+            }
+        }
 
-            if (info.creds) {
-                K2GroupHeader("بيانات الدخول")
-                K2Card {
-                    if (info.hasUser) {
-                        K2Field(
-                            label = "اسم المستخدم / الإيميل", value = username, onChange = { username = it },
-                            placeholder = "user@site.com", keyboardType = KeyboardType.Email, modifier = Modifier.fillMaxWidth(),
+        if (!info.isIt) for (f in info.fields) ExtraField(f, extra, shown)
+        if (type == "wifi") OutlinedButton(onClick = {
+            wifiScan.launch(
+                com.journeyapps.barcodescanner.ScanOptions()
+                    .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+                    .setPrompt("وجّه الكاميرا على QR بتاع الواي فاي")
+                    .setBeepEnabled(false).setOrientationLocked(false),
+            )
+        }) { Text("📷 مسح QR الشبكة") }
+
+        OutlinedTextField(
+            colors = k2FieldColors(),
+            value = notes, onValueChange = { notes = it }, label = { Text("ملاحظات") },
+            minLines = if (type == "note") 8 else 2,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (type == "note") VoiceSection(extra)
+        if (orig != null && orig.history.isNotEmpty()) {
+            OutlinedButton(onClick = { historyOpen = true }) { Icon(K2Icons.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("السجل (${orig.history.size} نسخة قديمة)") }
+        }
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = {
+                val t = title.trim()
+                if (t.isEmpty()) {
+                    err = "اكتب اسم"
+                } else {
+                    val now = System.currentTimeMillis()
+                    val isLogin = type == "login"
+                    val un = if (info.creds && info.hasUser) username.trim() else ""
+                    val pw = if (info.creds) password else ""
+                    val u = if (isLogin) url.trim() else ""
+                    val tp = if (isLogin) totp.trim().ifEmpty { null } else null
+                    val keys = info.fields.map { it.key }
+                    val ex: Map<String, String> = extra.filter { (it.key in keys || (type == "note" && it.key == VOICE_KEY) || (type == "login" && it.key == URLS_KEY)) && it.value.isNotBlank() }.toMap()
+                    val e = if (orig == null) {
+                        Entry(
+                            id = UUID.randomUUID().toString(), title = t, username = un, password = pw, url = u,
+                            notes = notes, totpSecret = tp, updatedAt = now, category = cat, type = type,
+                            favorite = fav, extra = ex,
                         )
-                    }
-                    SecretField(info.passLabel, password, { password = it }, showPass, { showPass = !showPass })
-                    if (password.isNotEmpty()) StrengthBar(password)
-                    Row(horizontalArrangement = Arrangement.spacedBy(K2.S)) {
-                        if (info.hasUser) {
-                            K2SecondaryButton(
-                                text = "نسخ المستخدم", onClick = { copySensitive(ctx, "username", username) },
-                                modifier = Modifier.weight(1f),
+                    } else {
+                        val content = orig.title != t || orig.username != un || orig.password != pw ||
+                            orig.url != u || orig.notes != notes || orig.totpSecret != tp || orig.extra != ex
+                        val meta = orig.category != cat || orig.favorite != fav
+                        if (!content && !meta) {
+                            orig
+                        } else {
+                            val hist = if (content) (listOf(orig.copy(history = emptyList()).withoutVoice()) + orig.history).take(20) else orig.history
+                            orig.copy(
+                                title = t, username = un, password = pw, url = u, notes = notes, totpSecret = tp,
+                                extra = ex, category = cat, favorite = fav, updatedAt = now, history = hist,
                             )
                         }
-                        K2SecondaryButton(
-                            text = "نسخ الباسورد", onClick = { copySensitive(ctx, "password", password) },
-                            modifier = Modifier.weight(1f),
-                        )
                     }
-                    K2Divider()
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(K2.S)) {
-                        K2Stepper(
-                            value = len.toInt(), min = 8, max = 48, onChange = { len = it.toFloat() },
-                            label = "طول الباسورد", modifier = Modifier.weight(1f),
-                        )
-                        K2PrimaryButton(
-                            text = "توليد",
-                            onClick = { password = PasswordGenerator.generate(len.toInt(), symbols); showPass = true },
-                            icon = K2Icons.Auto,
-                        )
-                    }
-                    K2SwitchRow("رموز (!@#\$%)", checked = symbols) { symbols = it }
+                    onSave(e)
                 }
-            }
-
-            if (type == "login") {
-                K2GroupHeader("الروابط والتحقق")
-                K2Card {
-                    K2Field(
-                        label = "الرابط", value = url, onChange = { url = it },
-                        placeholder = "https://site.com", keyboardType = KeyboardType.Uri, modifier = Modifier.fillMaxWidth(),
-                    )
-                    K2Field(
-                        label = "روابط / تطبيقات تانية", value = extra[URLS_KEY] ?: "",
-                        onChange = { extra[URLS_KEY] = it }, placeholder = "androidapp://com.example — واحد في السطر",
-                        singleLine = false, minLines = 2, modifier = Modifier.fillMaxWidth(),
-                    )
-                    SecretField("مفتاح TOTP (base32 أو otpauth://)", totp, { totp = it }, showTotp, { showTotp = !showTotp })
-                    if (totp.isNotBlank()) TotpLive(totp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(K2.S)) {
-                        K2SecondaryButton(
-                            text = "مسح QR", icon = K2Icons.Scan, modifier = Modifier.weight(1f),
-                            onClick = {
-                                scanLauncher.launch(
-                                    com.journeyapps.barcodescanner.ScanOptions()
-                                        .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
-                                        .setPrompt("وجّه الكاميرا على QR بتاع التحقق بخطوتين")
-                                        .setBeepEnabled(false).setOrientationLocked(false),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-
-            if (!info.isIt) {
-                K2GroupHeader(if (info.fields.isEmpty()) "تفاصيل إضافية" else info.label)
-                K2Card {
-                    if (info.fields.isEmpty()) {
-                        Text("مفيش حقول إضافية للنوع ده.", style = K2Type.Caption)
-                    }
-                    for (f in info.fields) ExtraField(f, extra, shown)
-                    if (type == "wifi") {
-                        K2SecondaryButton(
-                            text = "مسح QR الشبكة", icon = K2Icons.Scan, modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                wifiScan.launch(
-                                    com.journeyapps.barcodescanner.ScanOptions()
-                                        .setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
-                                        .setPrompt("وجّه الكاميرا على QR بتاع الواي فاي")
-                                        .setBeepEnabled(false).setOrientationLocked(false),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-
-            K2GroupHeader("التنظيم")
-            K2Group {
-                FolderPicker(selected = cat, onSelect = { cat = it }, newFolders = newFolders)
-                K2Divider()
-                K2SwitchRow("مفضل", checked = fav) { fav = it }
-            }
-
-            K2GroupHeader("ملاحظات")
-            K2Card {
-                K2Field(
-                    label = null, value = notes, onChange = { notes = it },
-                    placeholder = "أي حاجة تحب تفتكرها…", singleLine = false,
-                    minLines = if (type == "note") 8 else 3, modifier = Modifier.fillMaxWidth(),
-                )
-                if (type == "note") VoiceSection(extra)
-            }
-
-            if (orig != null && orig.history.isNotEmpty()) {
-                K2SecondaryButton(
-                    text = "السجل (${orig.history.size} نسخة قديمة)", icon = K2Icons.History,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { historyOpen = true },
-                )
-            }
-            Spacer(Modifier.height(K2.S))
-        }
-
-        // Fixed footer: the primary action never scrolls away.
-        Column(
-            Modifier.fillMaxWidth().background(K2.Bg).padding(horizontal = K2.L, vertical = K2.M),
-            verticalArrangement = Arrangement.spacedBy(K2.S),
-        ) {
-            err?.let { Text(it, style = K2Type.Caption.copy(color = K2.Danger)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(K2.S)) {
-                K2PrimaryButton(text = saveLabel, onClick = { doSave() }, modifier = Modifier.weight(1f))
-                K2SecondaryButton(
-                    text = "إلغاء",
-                    onClick = { if (dirty) confirmLeave = true else onCancel() },
-                    modifier = Modifier.width(110.dp),
-                )
+            }) { Text(saveLabel) }
+            OutlinedButton(onClick = { if (dirty) confirmLeave = true else onCancel() }) { Text("إلغاء") }
+            if (onDelete != null) {
+                TextButton(onClick = onDelete) { Text("نقل للمهملات", color = MaterialTheme.colorScheme.error) }
             }
         }
-    }
-
-    if (typeDlg) {
-        TypeGridDialog(
-            selected = type,
-            onPick = { typeDlg = false; type = it },
-            onClose = { typeDlg = false },
-        )
     }
 
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = K2.Card,
-            titleContentColor = K2.Text,
-            textContentColor = K2.Dim,
-            title = { Text("تخرج من غير حفظ؟", style = K2Type.RowTitle.copy(fontSize = 18.sp)) },
-            text = { Text("فيه تعديلات لسه ما اتحفظتش وهتضيع.", style = K2Type.Body) },
-            confirmButton = {
-                TextButton(onClick = { confirmLeave = false; onCancel() }) {
-                    Text("اخرج بدون حفظ", style = K2Type.Chip, color = K2.Danger)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmLeave = false }) {
-                    Text("كمّل التعديل", style = K2Type.Chip, color = K2.Primary)
-                }
-            },
+            title = { Text("تخرج من غير حفظ؟") },
+            text = { Text("فيه تعديلات لسه ما اتحفظتش وهتضيع.") },
+            confirmButton = { TextButton(onClick = { confirmLeave = false; onCancel() }) { Text("اخرج بدون حفظ", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("كمّل التعديل") } },
         )
     }
     if (historyOpen && orig != null) {
@@ -376,10 +290,10 @@ private fun ExtraField(f: Field, extra: MutableMap<String, String>, shown: Mutab
             keyboardType = if (f.numeric) KeyboardType.Number else KeyboardType.Text,
         )
     } else {
-        K2Field(
-            label = f.label, value = value, onChange = { extra[f.key] = it },
-            singleLine = !f.multiline, minLines = if (f.multiline) 3 else 1,
-            modifier = Modifier.fillMaxWidth(),
+        OutlinedTextField(
+            colors = k2FieldColors(),
+            value = value, onValueChange = { extra[f.key] = it }, label = { Text(f.label) },
+            singleLine = !f.multiline, modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -397,21 +311,17 @@ fun TotpLive(secret: String) {
     }
     val r = Totp.generate(secret, now)
     if (r == null) {
-        Text("المفتاح غير صالح", style = K2Type.Caption.copy(color = K2.Danger))
+        Text("المفتاح غير صالح", color = MaterialTheme.colorScheme.error)
         return
     }
     val pretty = if (r.code.length == 6) r.code.substring(0, 3) + " " + r.code.substring(3) else r.code
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(K2.M)) {
-        Text(pretty, style = K2Type.Mono.copy(fontSize = 20.sp, color = K2.Primary))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(pretty, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f)) {
-            Text("${r.secondsLeft} ث", style = K2Type.Caption)
-            LinearProgressIndicator(
-                progress = { r.secondsLeft.toFloat() / r.period },
-                modifier = Modifier.fillMaxWidth().heightIn(max = 3.dp),
-                color = K2.Primary, trackColor = K2.Field,
-            )
+            Text("${r.secondsLeft} ث", style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(progress = { r.secondsLeft.toFloat() / r.period }, modifier = Modifier.fillMaxWidth())
         }
-        K2TextAction("نسخ", onClick = { copySensitive(ctx, "totp", r.code) })
+        TextButton(onClick = { copySensitive(ctx, "totp", r.code) }) { Text("نسخ") }
     }
 }
 
@@ -419,17 +329,13 @@ fun TotpLive(secret: String) {
 private fun HistoryDialog(hist: List<Entry>, onRestore: (Entry) -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = K2.Card,
-        titleContentColor = K2.Text,
-        textContentColor = K2.Dim,
-        title = { Text("السجل", style = K2Type.RowTitle.copy(fontSize = 18.sp)) },
+        title = { Text("السجل") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(K2.M)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (h in hist) HistoryRow(h, onRestore)
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق", style = K2Type.Chip, color = K2.Primary) } },
+        confirmButton = { TextButton(onClick = onClose) { Text("إغلاق") } },
     )
 }
 
@@ -439,16 +345,17 @@ private fun HistoryRow(h: Entry, onRestore: (Entry) -> Unit) {
     var show by remember { mutableStateOf(false) }
     val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
     Column {
-        Text(fmt.format(Date(h.updatedAt)), style = K2Type.Caption)
-        Text(h.username.ifBlank { "—" }, style = K2Type.RowSub)
-        Text(if (show) h.password else "••••••••", style = K2Type.Body)
+        Text(fmt.format(Date(h.updatedAt)), style = MaterialTheme.typography.labelMedium)
+        Text(h.username.ifBlank { "—" }, style = MaterialTheme.typography.bodySmall)
+        Text(if (show) h.password else "••••••••", style = MaterialTheme.typography.bodyMedium)
         Row {
-            K2TextAction(if (show) "إخفاء" else "عرض", onClick = { show = !show })
-            K2TextAction("نسخ", onClick = { copySensitive(ctx, "password", h.password) })
-            K2TextAction("استرجاع", onClick = { onRestore(h) })
+            TextButton(onClick = { show = !show }) { Text(if (show) "إخفاء" else "عرض") }
+            TextButton(onClick = { copySensitive(ctx, "password", h.password) }) { Text("نسخ") }
+            TextButton(onClick = { onRestore(h) }) { Text("استرجاع") }
         }
     }
 }
+
 
 @Composable
 private fun StrengthBar(p: String) {
@@ -459,15 +366,15 @@ private fun StrengthBar(p: String) {
         2 -> "كويس" to K2Colors.Good
         else -> "قوي" to K2Colors.Strong
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(K2.S)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (i in 0..3) {
-            Box(
+            androidx.compose.foundation.layout.Box(
                 Modifier.weight(1f).height(5.dp).background(
-                    if (i <= lvl) color else K2.Field,
-                    RoundedCornerShape(3.dp),
+                    if (i <= lvl) color else MaterialTheme.colorScheme.outlineVariant,
+                    androidx.compose.foundation.shape.RoundedCornerShape(3.dp),
                 ),
             )
         }
-        K2Badge(label, color)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = color)
     }
 }

@@ -3,16 +3,22 @@ package com.shawady.vault.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.shawady.vault.core.BiometricUnlock
@@ -32,6 +39,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** One soft, rounded text-field look for the whole app (no hard outlines until focused). */
+@Composable
+fun k2FieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+    unfocusedBorderColor = Color.Transparent,
+    disabledBorderColor = Color.Transparent,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+)
 
 /** Text field for secrets with an eye button that shows / hides the value. */
 @Composable
@@ -45,9 +63,24 @@ fun SecretField(
     keyboardType: KeyboardType = KeyboardType.Password,
     modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
-    K2Field(
-        label = label, value = value, onChange = onChange, modifier = modifier,
-        secret = true, show = show, onToggleShow = onToggle, enabled = enabled, keyboardType = keyboardType,
+    OutlinedTextField(
+        colors = k2FieldColors(),
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        enabled = enabled,
+        singleLine = true,
+        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        trailingIcon = {
+            IconButton(onClick = onToggle) {
+                Icon(
+                    imageVector = if (show) EyeIcons.EyeOff else EyeIcons.Eye,
+                    contentDescription = if (show) "إخفاء" else "إظهار",
+                )
+            }
+        },
+        modifier = modifier,
     )
 }
 
@@ -169,53 +202,40 @@ fun UnlockScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = K2.Xxl),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(64.dp))
-        LogoMark(72.dp)
-        Spacer(Modifier.height(K2.L))
-        Text("K2Pass", style = K2Type.Title, textAlign = TextAlign.Center)
-        Text("افتح الخزنة", style = K2Type.RowSub, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(32.dp))
-
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(K2.M)) {
-            if (usePin) {
-                PasswordField("PIN", pin, !busy) { v -> pin = v.filter { it.isDigit() } }
-                error?.let { Text(it, style = K2Type.Caption.copy(color = K2.Danger), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-                K2PrimaryButton(
-                    text = if (busy) "جاري الفتح..." else "فتح بالـ PIN",
-                    onClick = { submitPin() }, enabled = !busy && pin.length >= PinStore.MIN_LEN,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                K2TextAction("استخدم الماستر باسورد", onClick = { usePin = false; error = null })
-            } else {
-                PasswordField("الماستر باسورد", pw, !busy) { pw = it }
-                error?.let { Text(it, style = K2Type.Caption.copy(color = K2.Danger), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-                K2PrimaryButton(
-                    text = if (busy) "جاري الفتح..." else "فتح",
-                    onClick = { submit() }, enabled = !busy && pw.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (pinOk) K2TextAction("استخدم PIN", onClick = { usePin = true; error = null })
+        LogoMark(88.dp)
+        Text("K2Pass", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+        Text("افتح الخزنة", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (usePin) {
+            PasswordField("PIN", pin, !busy) { v -> pin = v.filter { it.isDigit() } }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(
+                onClick = { submitPin() }, enabled = !busy && pin.length >= PinStore.MIN_LEN,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (busy) "جاري الفتح..." else "فتح بالـ PIN") }
+            TextButton(onClick = { usePin = false; error = null }) { Text("استخدم الماستر باسورد") }
+        } else {
+            PasswordField("الماستر باسورد", pw, !busy) { pw = it }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(onClick = { submit() }, enabled = !busy && pw.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                Text(if (busy) "جاري الفتح..." else "فتح")
             }
-            if (bioOk) {
-                K2SecondaryButton(
-                    text = "بصمة / وجه", onClick = { tryBio() }, enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (pinOk) {
+                TextButton(onClick = { usePin = true; error = null }) { Text("استخدم PIN") }
             }
-            extra()
         }
-        Spacer(Modifier.height(K2.Xxl))
-        Text(
-            "الخزنة أوفلاين بالكامل — مفيش سيرفر ولا حساب.",
-            style = K2Type.Caption.copy(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)),
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(K2.Xxl))
+        if (bioOk) {
+            OutlinedButton(onClick = { tryBio() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("بصمة / وجه")
+            }
+        }
+        extra()
     }
 }
+
 
 /** Persistent (survives app restarts) back-off for wrong master passwords: free 3 tries, then 10s doubling up to 15 min. */
 class AttemptLimiter(ctx: android.content.Context) {

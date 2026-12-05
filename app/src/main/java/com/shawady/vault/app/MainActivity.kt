@@ -3,7 +3,6 @@ package com.shawady.vault.app
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -31,12 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.RowScope
 import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.Manifest
-import android.os.Build
-import com.shawady.vault.drive.DriveBackup
-import com.shawady.vault.drive.DriveConnect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,8 +41,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -107,7 +99,6 @@ sealed interface Screen {
     data class Edit(val entry: Entry?, val newType: String = "login", val prefill: Entry? = null) : Screen
     data class View(val entry: Entry) : Screen
     data object Health : Screen
-    data object Fix : Screen
 }
 
 class MainActivity : FragmentActivity() {
@@ -123,7 +114,7 @@ class MainActivity : FragmentActivity() {
     private var folders by mutableStateOf<List<Entry>>(emptyList())
     /** Vault section/folder currently open ("" = root). Lives here so View/Edit → back returns to the same folder. */
     private var vaultFilter by mutableStateOf("")
-    /** 0 = name, 1 = last modified (newest first), 2 = last used (newest first). */
+    /** 0 = name, 1 = last modified (newest first). */
     private var vaultSort by mutableStateOf(0)
     private var message by mutableStateOf<String?>(null)
     private var pendingRemote by mutableStateOf<VaultCrypto.VaultFile?>(null)
@@ -234,33 +225,8 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        handleDriveRedirect(intent)
-    }
-
-    /** The browser returns through the OAuth redirect scheme; nothing else in the app handles that URI. */
-    private fun handleDriveRedirect(intent: Intent?): Boolean {
-        val data = intent?.data ?: return false
-        return try {
-            if (DriveConnect.complete(this, data)) {
-                prefs.driveEnabled = true
-                prefs.driveNote = "متوصل بدرايف"
-                message = "اتوصل درايف. اضغط «نسخ الآن» عشان ترفع أول نسخة."
-                resumeTick++
-                true
-            } else {
-                false
-            }
-        } catch (e: Exception) {
-            message = "فشل توثيق درايف: " + (e.message ?: "خطأ غير معروف")
-            false
-        }
-    }
-
     override fun onResume() {
         super.onResume()
-        handleDriveRedirect(intent)
         resumeTick++
         applyScreenFlag()
         // The autofill "add account" page may have saved a new entry while the app was open.
@@ -273,30 +239,6 @@ class MainActivity : FragmentActivity() {
         !store.exists() -> Screen.Setup
         Session.unlocked -> Screen.Vault
         else -> Screen.Unlock
-    }
-
-    /**
-     * The fix-now wizard only replaces the stored password after the user confirms the site took
-     * the new one. The old value is kept in history, so this is always reversible from the editor.
-     */
-    private fun applyFixedPassword(e: Entry, newPass: String) {
-        val d = Session.data ?: return
-        val now = System.currentTimeMillis()
-        val cur = d.entries.firstOrNull { it.id == e.id } ?: return
-        if (newPass.isBlank() || cur.password == newPass) return
-        val hist = (listOf(cur.copy(history = emptyList())) + cur.history).take(20)
-        val ne = cur.copy(password = newPass, updatedAt = now, lastUsedAt = now, history = hist)
-        Session.persist(store, VaultData(d.entries.filter { it.id != ne.id } + ne))
-        message = "اتحفظ الباسورد الجديد لـ ${cur.title}"
-    }
-
-    /** Records "last used" for sorting. Throttled to once a minute per item so opening items stays cheap. */
-    private fun touchEntry(e: Entry) {
-        val d = Session.data ?: return
-        val now = System.currentTimeMillis()
-        val cur = d.entries.firstOrNull { it.id == e.id } ?: return
-        if (cur.lastUsedAt > 0L && now - cur.lastUsedAt < 60_000L) return
-        Session.persist(store, VaultData(d.entries.map { if (it.id == e.id) it.copy(lastUsedAt = now) else it }))
     }
 
     private fun refreshEntries() {
@@ -533,13 +475,7 @@ class MainActivity : FragmentActivity() {
                     Screen.Health -> HealthScreen(
                         entries = entries,
                         onOpen = { e -> screen = Screen.View(e) },
-                        onFix = { screen = Screen.Fix },
                         onBack = { tab = Tab.Tools; screen = Screen.Vault },
-                    )
-                    Screen.Fix -> FixNowScreen(
-                        queue = Health.fixQueue(entries, System.currentTimeMillis()),
-                        onApply = { e, np -> applyFixedPassword(e, np) },
-                        onClose = { screen = Screen.Health },
                     )
                 }
             }
@@ -604,67 +540,56 @@ class MainActivity : FragmentActivity() {
         var busy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = K2.Xxl),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(48.dp))
-            LogoMark(64.dp)
-            Spacer(Modifier.height(K2.L))
-            Text("أهلاً في K2Pass", style = K2Type.Title, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
+            LogoMark(80.dp)
+            Text("أهلاً في K2Pass", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             Text(
-                "اختار ماستر باسورد طويل (10 حروف على الأقل). مش بيتخزن ومفيش طريقة لاسترجاعه.",
-                style = K2Type.RowSub, textAlign = TextAlign.Center,
+                "الماستر باسورد مش بيتخزن ومفيش طريقة لاسترجاعه. اختار جملة طويلة (10 حروف على الأقل).",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(K2.Xxl))
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(K2.M)) {
-                PasswordField("الماستر باسورد", pw, !busy) { pw = it }
-                PasswordField("تأكيد الماستر باسورد", pw2, !busy) { pw2 = it }
-                K2PrimaryButton(
-                    text = if (busy) "جاري الإنشاء..." else "إنشاء الخزنة",
-                    onClick = {
-                        if (pw.length < 10) {
-                            message = "الماستر لازم يكون 10 حروف على الأقل"
-                        } else if (pw != pw2) {
-                            message = "التأكيد مش مطابق"
-                        } else {
-                            busy = true
-                            val chars = pw.toCharArray()
-                            scope.launch {
-                                val created = withContext(Dispatchers.Default) {
-                                    try {
-                                        VaultCrypto.create(chars, VaultData(emptyList()).toBytes())
-                                    } finally {
-                                        chars.fill('\u0000')
-                                    }
-                                }
-                                store.save(created.first)
-                                store.markMasterUnlock()
-                                Session.open(created.first, created.second)
-                                pw = ""
-                                pw2 = ""
-                                busy = false
-                                refreshEntries()
-                                screen = Screen.Vault
+            PasswordField("الماستر باسورد", pw, !busy) { pw = it }
+            PasswordField("تأكيد الماستر باسورد", pw2, !busy) { pw2 = it }
+            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                if (pw.length < 10) {
+                    message = "الماستر لازم يكون 10 حروف على الأقل"
+                } else if (pw != pw2) {
+                    message = "التأكيد مش مطابق"
+                } else {
+                    busy = true
+                    val chars = pw.toCharArray()
+                    scope.launch {
+                        val created = withContext(Dispatchers.Default) {
+                            try {
+                                VaultCrypto.create(chars, VaultData(emptyList()).toBytes())
+                            } finally {
+                                chars.fill('\u0000')
                             }
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                )
-                K2SecondaryButton(
-                    text = "عندي ملف خزنة من جهاز تاني",
-                    onClick = { importFileLauncher.launch(arrayOf("*/*")) },
-                    modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                )
-            }
-            Spacer(Modifier.height(K2.Xxl))
+                        store.save(created.first)
+                        store.markMasterUnlock()
+                        Session.open(created.first, created.second)
+                        pw = ""
+                        pw2 = ""
+                        busy = false
+                        refreshEntries()
+                        screen = Screen.Vault
+                    }
+                }
+            }) { Text(if (busy) "جاري الإنشاء..." else "إنشاء الخزنة") }
+            OutlinedButton(
+                enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                onClick = { importFileLauncher.launch(arrayOf("*/*")) },
+            ) { Text("عندي ملف خزنة من جهاز تاني") }
         }
     }
 
     @Composable
     private fun VaultScreen() {
         var q by remember { mutableStateOf("") }
-        // "" = root sections; "all", "fav", "trash", "t:<type>", or a folder category "f:<id>"
+        // "" = root sections; "all", "fav", "trash", "t:<type>", "t:it", or a folder category "f:<id>"
         var folderDlg by remember { mutableStateOf(false) }
         var bulk by remember { mutableStateOf<String?>(null) } // "add" | "remove"
         var backupHidden by remember { mutableStateOf(false) }
@@ -685,19 +610,11 @@ class MainActivity : FragmentActivity() {
         }
         val pool = if (inTrash) trashed else active
         // Searches title, username, URLs, notes, folder name and all NON-secret extra fields (IP, host, SSID...).
-        // The query is lower-cased once and the per-type secret field list is cached: this runs for every
-        // keystroke over the whole vault.
-        val ql = q.lowercase()
-        val secretKeyCache = remember { HashMap<String, Set<String>>() }
         val matchQ: (Entry) -> Boolean = { e ->
-            val secretKeys = secretKeyCache.getOrPut(e.type) {
-                EntryTypes.of(e.type).fields.filter { it.secret }.map { it.key }.toSet() + VOICE_KEY
-            }
-            e.title.lowercase().contains(ql) || e.username.lowercase().contains(ql) ||
-                e.allUrls().any { u -> u.lowercase().contains(ql) } ||
-                e.notes.lowercase().contains(ql) ||
-                (Folders.nameOf(e.category, folders)?.lowercase()?.contains(ql) == true) ||
-                e.extra.any { (k, v) -> k !in secretKeys && k != URLS_KEY && v.lowercase().contains(ql) }
+            val secretKeys = EntryTypes.of(e.type).fields.filter { it.secret }.map { it.key }.toSet() + VOICE_KEY
+            e.title.contains(q, true) || e.username.contains(q, true) || e.allUrls().any { u -> u.contains(q, true) } ||
+                e.notes.contains(q, true) || (Folders.nameOf(e.category, folders)?.contains(q, true) == true) ||
+                e.extra.any { (k, v) -> k !in secretKeys && k != URLS_KEY && v.contains(q, true) }
         }
         val listMode = searching || vaultFilter != ""
         var typeChip by remember(vaultFilter) { mutableStateOf("") }   // type chip inside a folder / all / favourites
@@ -711,18 +628,18 @@ class MainActivity : FragmentActivity() {
             .sortedWith(compareByDescending<Entry> { it.favorite }.then(sortCmp()))
         val typeRows = listOf(
             Triple("t:login", "دخول", active.count { it.type == "login" }),
-            Triple("t:it", "أجهزة وشبكات", active.count { EntryTypes.isIt(it.type) && it.type != "ssh" }),
-            Triple("t:note", "ملاحظات", active.count { it.type == "note" }),
+            Triple("t:it", "IT (أجهزة وشبكات)", active.count { EntryTypes.isIt(it.type) && it.type != "ssh" }),
+            Triple("t:note", "ملاحظات سرية", active.count { it.type == "note" }),
             Triple("t:card", "كروت", active.count { it.type == "card" }),
             Triple("t:identity", "هويات", active.count { it.type == "identity" }),
-            Triple("t:ssh", "SSH", active.count { it.type == "ssh" }),
+            Triple("t:ssh", "مفاتيح SSH", active.count { it.type == "ssh" }),
         )
         val title = when {
             vaultFilter == "all" -> "كل العناصر"
             vaultFilter == "fav" -> "المفضلة"
             vaultFilter == "trash" -> "المهملات"
             vaultFilter.startsWith("t:") -> typeRows.firstOrNull { it.first == vaultFilter }?.second ?: "الأنواع"
-            vaultFilter.startsWith(Folders.PREFIX) -> Folders.nameOf(vaultFilter, folders) ?: "فولدر"
+            vaultFilter.startsWith(Folders.PREFIX) -> "📂 " + (Folders.nameOf(vaultFilter, folders) ?: "فولدر")
             else -> "K2Pass"
         }
         Box(Modifier.fillMaxSize()) {
@@ -756,35 +673,32 @@ class MainActivity : FragmentActivity() {
                 )
             }
             LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = K2.L, end = K2.L, top = K2.S, bottom = K2.ScreenBottomSpace),
-                verticalArrangement = Arrangement.spacedBy(K2.M),
+                Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
             ) {
                 item {
-                    if (vaultFilter == "") {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                            LogoMark(38.dp)
-                            Spacer(Modifier.width(K2.M))
-                            Column(Modifier.weight(1f)) {
-                                Text("K2Pass", style = K2Type.Title)
-                                Text("${active.size} عنصر في الخزنة", style = K2Type.Caption)
-                            }
-                            K2IconButton(K2Icons.LockClosed, "قفل", { lockNow() })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (vaultFilter != "") {
+                            IconButton(onClick = { vaultFilter = "" }) { Icon(K2Icons.Back, contentDescription = "رجوع", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        } else {
+                            LogoMark(44.dp); Spacer(Modifier.width(10.dp))
                         }
-                    } else {
-                        K2Header(
-                            title = title,
-                            subtitle = if (inTrash) "${trashed.size} عنصر" else "${sectionItems.size} عنصر",
-                            onBack = { vaultFilter = "" },
-                            actions = { K2IconButton(K2Icons.LockClosed, "قفل", { lockNow() }) },
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("${active.size} عنصر", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { lockNow() }) { Icon(K2Icons.LockClosed, contentDescription = "قفل", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
                 item {
-                    K2Field(
-                        label = null, value = q, onChange = { q = it },
-                        placeholder = "ابحث في حساباتك", modifier = Modifier.fillMaxWidth(),
-                        leading = { Icon(K2Icons.Search, contentDescription = null, tint = K2.Dim, modifier = Modifier.size(19.dp)) },
+                    OutlinedTextField(
+                        colors = k2FieldColors(),
+                        value = q, onValueChange = { q = it },
+                        placeholder = { Text("ابحث في حساباتك") },
+                        leadingIcon = { Icon(K2Icons.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        singleLine = true, shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (!listMode && !backupHidden && active.isNotEmpty()) {
@@ -793,215 +707,153 @@ class MainActivity : FragmentActivity() {
                     val days = if (last == 0L) -1L else (now - last) / 86_400_000L
                     if ((last == 0L || days >= 14) && now > prefs.backupSnoozeUntilMs) {
                         item {
-                            K2Card {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconTile(K2Icons.Note, K2Colors.Fair, 34.dp)
-                                    Spacer(Modifier.width(K2.M))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("نسخة احتياطية", style = K2Type.RowTitle)
-                                        Text(
-                                            if (last == 0L) "لسه ما صدّرتش نسخة مشفرة. لو الموبايل ضاع هتخسر كل الباسوردات."
-                                            else "آخر نسخة احتياطية من $days يوم.",
-                                            style = K2Type.Caption, maxLines = 2,
-                                        )
+                            GlassCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("نسخة احتياطية", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        if (last == 0L) "لسه ما صدّرتش نسخة مشفرة. لو الموبايل ضاع هتخسر كل الباسوردات."
+                                        else "آخر نسخة احتياطية من $days يوم.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = {
+                                            backupHidden = true
+                                            exportLauncher.launch(exportName())
+                                        }) { Text("صدّر دلوقتي") }
+                                        TextButton(onClick = { prefs.backupSnoozeUntilMs = now + 7 * 86_400_000L; backupHidden = true }) { Text("بعد أسبوع") }
                                     }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(K2.S)) {
-                                    K2PrimaryButton(
-                                        text = "صدّر دلوقتي",
-                                        onClick = { backupHidden = true; exportLauncher.launch(exportName()) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    K2SecondaryButton(
-                                        text = "بعد أسبوع",
-                                        onClick = { prefs.backupSnoozeUntilMs = now + 7 * 86_400_000L; backupHidden = true },
-                                        modifier = Modifier.weight(1f),
-                                    )
                                 }
                             }
                         }
                     }
                 }
-                if (!listMode) {
+                if (inTrash && !searching) {
+                    item {
+                        Text(
+                            "العناصر هنا بتتمسح نهائيًا بعد 30 يوم. اضغط على عنصر للاسترجاع أو الحذف.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (chipsOn && chipTypes.size > 1) item {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = typeChip.isEmpty(), onClick = { typeChip = "" }, label = { Text("الكل (${sectionItems.size})") })
+                        for ((t, n) in chipTypes.entries.sortedByDescending { it.value }) {
+                            FilterChip(selected = typeChip == t, onClick = { typeChip = t }, label = { Text("${EntryTypes.of(t).short} ($n)") })
+                        }
+                    }
+                }
+                if (listMode && shown.size > 1) item { Row { Spacer(Modifier.weight(1f)); SortButton() } }
+                if (listMode && !searching && vaultFilter.startsWith(Folders.PREFIX)) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { bulk = "add" }, modifier = Modifier.weight(1f)) { Text("+ إضافة عناصر") }
+                            OutlinedButton(enabled = shown.isNotEmpty(), onClick = { bulk = "remove" }, modifier = Modifier.weight(1f)) { Text("إزالة عناصر") }
+                        }
+                    }
+                }
+                if (listMode) {
+                    if (shown.isEmpty()) {
+                        item {
+                            Text(
+                                when {
+                                    searching -> "مفيش نتائج"
+                                    inTrash -> "سلة المهملات فاضية"
+                                    else -> "مفيش عناصر هنا"
+                                },
+                                Modifier.fillMaxWidth().padding(top = 40.dp), textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(shown, key = { it.id }) { e -> EntryCard(e, inTrash) }
+                } else {
                     val issues = rep.weak.size + rep.reused.sumOf { it.size } + rep.old.size
                     if (rep.total > 0 && issues > 0) {
                         item {
-                            K2Group {
-                                K2Row(
-                                    title = "صحة الباسوردات",
-                                    subtitle = listOfNotNull(
-                                        rep.weak.size.takeIf { it > 0 }?.let { "$it ضعيفة" },
-                                        rep.reused.sumOf { it.size }.takeIf { it > 0 }?.let { "$it مكررة" },
-                                        rep.old.size.takeIf { it > 0 }?.let { "$it قديمة" },
-                                    ).joinToString(" · "),
-                                    leading = { IconTile(K2Icons.Shield, K2Colors.Fair) },
-                                    trailing = { K2Chevron() },
-                                    onClick = { screen = Screen.Health },
-                                )
-                            }
-                        }
-                    }
-                    item {
-                        K2ChipStrip {
-                            K2Chip("الكل (${active.size})", false) { vaultFilter = "all" }
-                            val favs = active.count { it.favorite }
-                            if (favs > 0) K2Chip("المفضلة ($favs)", false, K2Icons.Star) { vaultFilter = "fav" }
-                            for ((k, l, n) in typeRows) if (n > 0) K2Chip("$l ($n)", false) { vaultFilter = k }
-                            if (trashed.isNotEmpty()) K2Chip("المهملات (${trashed.size})", false, K2Icons.Delete) { vaultFilter = "trash" }
-                        }
-                    }
-                    item {
-                        Column {
-                            K2GroupHeader("الفولدرات")
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(K2.S),
-                            ) {
-                                for (f in folders) {
-                                    val key = Folders.catOf(f)
-                                    FolderTile(f.title, "${active.count { it.category == key }} عنصر") { vaultFilter = key }
+                            GlassCard(Modifier.fillMaxWidth(), onClick = { screen = Screen.Health }) {
+                                Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(K2Icons.Shield, contentDescription = null, tint = K2Colors.Fair, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("صحة الباسوردات", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            listOfNotNull(
+                                                rep.weak.size.takeIf { it > 0 }?.let { "$it ضعيفة" },
+                                                rep.reused.sumOf { it.size }.takeIf { it > 0 }?.let { "$it مكررة" },
+                                                rep.old.size.takeIf { it > 0 }?.let { "$it قديمة" },
+                                            ).joinToString(" • "),
+                                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text("‹", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                FolderTile(if (folders.isEmpty()) "فولدر جديد" else "إدارة الفولدرات", if (folders.isEmpty()) "إنشاء" else "${folders.size}") { folderDlg = true }
                             }
                         }
                     }
                     item {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("بدون فولدر (${noFolder.size})", style = K2Type.Section, modifier = Modifier.weight(1f))
-                            if (noFolder.size > 1) SortButton()
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = false, onClick = { vaultFilter = "all" }, label = { Text("الكل (${active.size})") })
+                            val favs = active.count { it.favorite }
+                            if (favs > 0) FilterChip(selected = false, onClick = { vaultFilter = "fav" }, leadingIcon = { Icon(K2Icons.Star, null, Modifier.size(16.dp)) }, label = { Text("المفضلة ($favs)") })
+                            for ((k, l, n) in typeRows) FilterChip(selected = false, onClick = { vaultFilter = k }, label = { Text("$l ($n)") })
+                            if (trashed.isNotEmpty()) FilterChip(selected = false, onClick = { vaultFilter = "trash" }, leadingIcon = { Icon(K2Icons.Delete, null, Modifier.size(16.dp)) }, label = { Text("المهملات (${trashed.size})") })
                         }
                     }
+                    item { SectionHeader("الفولدرات") }
+                    item {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (f in folders) {
+                                val key = Folders.catOf(f)
+                                GlassCard(Modifier.width(132.dp), onClick = { vaultFilter = key }) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Icon(K2Icons.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                        Text(f.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${active.count { it.category == key }} عنصر", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            GlassCard(Modifier.width(132.dp), onClick = { folderDlg = true }) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(K2Icons.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                    Text(if (folders.isEmpty()) "فولدر جديد" else "إدارة / جديد", style = MaterialTheme.typography.titleSmall)
+                                    Text(" ", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    item { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { SectionHeader("بدون فولدر (${noFolder.size})") }; if (noFolder.size > 1) SortButton() } }
                     if (active.isEmpty()) {
                         item {
-                            K2Card {
-                                K2Empty("الخزنة فاضية", "اضغط + تحت وضيف أول عنصر، أو استورد من ملف")
-                            }
-                        }
-                        item {
-                            K2SecondaryButton(
-                                text = "استيراد من ملف (Bitwarden / CSV / خزنة)",
-                                onClick = { importFileLauncher.launch(arrayOf("*/*")) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    } else if (noFolder.isEmpty()) {
-                        item { K2Card { K2Empty("كل العناصر جوه فولدرات", "افتح فولدر من فوق", K2Icons.Folder) } }
-                    } else {
-                        item {
-                            K2Group {
-                                noFolder.forEachIndexed { i, e ->
-                                    if (i > 0) K2Divider()
-                                    EntryRow(e, false)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if (chipsOn && chipTypes.size > 1) {
-                        item {
-                            K2ChipStrip {
-                                K2Chip("الكل (${sectionItems.size})", typeChip.isEmpty()) { typeChip = "" }
-                                for ((t, n) in chipTypes.entries.sortedByDescending { it.value }) {
-                                    K2Chip("${EntryTypes.of(t).short} ($n)", typeChip == t) { typeChip = t }
-                                }
-                            }
-                        }
-                    }
-                    if (inTrash && !searching) {
-                        item {
                             Text(
-                                "العناصر هنا بتتمسح نهائيًا بعد 30 يوم. اضغط على عنصر للاسترجاع أو الحذف.",
-                                style = K2Type.Caption,
+                                "الخزنة فاضية.\nاضغط + في النص وضيف أول عنصر، أو استورد باسوردات من Bitwarden أو أي ملف.",
+                                Modifier.fillMaxWidth().padding(top = 16.dp), textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                    if (!searching && vaultFilter.startsWith(Folders.PREFIX)) {
                         item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(K2.S)) {
-                                K2PrimaryButton("+ إضافة عناصر", { bulk = "add" }, Modifier.weight(1f))
-                                K2SecondaryButton("إزالة", { bulk = "remove" }, Modifier.weight(1f), enabled = shown.isNotEmpty())
+                            OutlinedButton(onClick = { importFileLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("⬇️ استيراد من ملف (Bitwarden / CSV / خزنة)")
                             }
                         }
                     }
-                    if (shown.size > 1) {
-                        item {
-                            Row(Modifier.fillMaxWidth()) {
-                                Spacer(Modifier.weight(1f))
-                                SortButton()
-                            }
-                        }
-                    }
-                    if (shown.isEmpty()) {
-                        item {
-                            K2Card {
-                                K2Empty(
-                                    when {
-                                        searching -> "مفيش نتائج"
-                                        inTrash -> "سلة المهملات فاضية"
-                                        else -> "مفيش عناصر هنا"
-                                    },
-                                )
-                            }
-                        }
-                    } else {
-                        item {
-                            K2Group {
-                                shown.forEachIndexed { i, e ->
-                                    if (i > 0) K2Divider()
-                                    EntryRow(e, inTrash)
-                                }
-                            }
-                        }
-                    }
+                    items(noFolder, key = { it.id }) { e -> EntryCard(e, false) }
                 }
             }
         }
     }
 
-    private fun sortCmp(): Comparator<Entry> = when (vaultSort) {
-        1 -> compareByDescending { it.updatedAt }
-        2 -> compareByDescending { it.lastUsedAt }
-        else -> compareBy { it.title.lowercase() }
-    }
+    private fun sortCmp(): Comparator<Entry> =
+        if (vaultSort == 1) compareByDescending<Entry> { it.updatedAt } else compareBy<Entry> { it.title.lowercase() }
 
     @Composable
     private fun SortButton() {
-        K2TextAction(
-            text = when (vaultSort) {
-                1 -> "ترتيب: آخر تعديل"
-                2 -> "ترتيب: آخر استخدام"
-                else -> "ترتيب: الاسم"
-            },
-            onClick = { vaultSort = (vaultSort + 1) % 3 },
-        )
+        TextButton(onClick = { vaultSort = 1 - vaultSort }) { Text(if (vaultSort == 0) "↕ الترتيب: الاسم" else "↕ الترتيب: آخر تعديل") }
     }
 
     @Composable
     private fun SectionHeader(text: String) {
-        K2GroupHeader(text)
-    }
-
-    /** One folder as a small tile in the horizontal strip. */
-    @Composable
-    private fun FolderTile(name: String, caption: String, onClick: () -> Unit) {
-        val shape = RoundedCornerShape(16.dp)
-        Column(
-            Modifier
-                .width(126.dp)
-                .height(84.dp)
-                .clip(shape)
-                .background(Color(0x0AFFFFFF))
-                .border(1.dp, K2.Border, shape)
-                .clickable { onClick() }
-                .padding(K2.M),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Icon(K2Icons.Folder, contentDescription = null, tint = K2.Primary, modifier = Modifier.size(20.dp))
-            Column {
-                Text(name, style = K2Type.RowTitle.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(caption, style = K2Type.Caption, maxLines = 1)
-            }
-        }
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
     }
 
     private fun subtitle(e: Entry): String = when (e.type) {
@@ -1015,67 +867,51 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** One vault item: 40dp tile, name + one line of context, one action button (a menu) instead of four. */
     @Composable
-    private fun EntryRow(e: Entry, inTrash: Boolean) {
+    private fun EntryCard(e: Entry, inTrash: Boolean) {
         val ctx = LocalContext.current
         val info = EntryTypes.of(e.type)
-        var menu by remember { mutableStateOf(false) }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { if (inTrash) trashTarget = e else { touchEntry(e); screen = Screen.View(e) } }
-                .heightIn(min = K2.RowHeight)
-                .padding(start = K2.L, end = K2.S, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        GlassCard(
+            Modifier.fillMaxWidth(),
+            onClick = { if (inTrash) trashTarget = e else screen = Screen.View(e) },
         ) {
-            if (e.type == "login") Avatar(e.title) else IconTile(info.icon, info.color)
-            Spacer(Modifier.width(K2.M))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.title, style = K2Type.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (e.favorite) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(K2Icons.Star, contentDescription = "مفضل", tint = K2Colors.Fav, modifier = Modifier.size(13.dp))
-                    }
+            Row(Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (e.type == "login") Avatar(e.title) else IconTile(info.icon, info.color)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(e.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle(e), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(subtitle(e), style = K2Type.RowSub, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (inTrash) {
-                Text("استرجاع", style = K2Type.Caption.copy(color = K2.Primary), modifier = Modifier.padding(horizontal = K2.S))
-            } else {
-                Box {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
-                        Icon(K2Icons.Copy, contentDescription = "خيارات", tint = K2.Primary.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (EntryTypes.hasCreds(e.type)) {
-                            DropdownMenuItem(text = { Text("نسخ الباسورد") }, onClick = {
-                                menu = false
-                                copySensitive(ctx, "password", e.password)
-                                touchEntry(e)
-                                message = "اتنسخ الباسورد"
-                            })
-                            if (info.hasUser && e.username.isNotBlank()) {
-                                DropdownMenuItem(text = { Text("نسخ اسم المستخدم") }, onClick = {
-                                    menu = false
-                                    copySensitive(ctx, "username", e.username)
-                                    message = "اتنسخ اسم المستخدم"
-                                })
-                            }
-                            if (!e.totpSecret.isNullOrBlank()) {
-                                DropdownMenuItem(text = { Text("نسخ كود OTP") }, onClick = {
-                                    menu = false
-                                    val r = Totp.generate(e.totpSecret!!)
-                                    if (r != null) copySensitive(ctx, "totp", r.code) else message = "مفتاح TOTP غير صالح"
-                                })
+                if (!inTrash) {
+                    if (EntryTypes.hasCreds(e.type)) {
+                        if (!e.totpSecret.isNullOrBlank()) {
+                            TextButton(onClick = {
+                                val r = Totp.generate(e.totpSecret!!)
+                                if (r != null) copySensitive(ctx, "totp", r.code) else message = "مفتاح TOTP غير صالح"
+                            }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("OTP") }
+                        }
+                        if (info.hasUser && e.username.isNotBlank()) {
+                            IconButton(onClick = { copySensitive(ctx, "username", e.username); message = "اتنسخ اسم المستخدم" }, modifier = Modifier.size(40.dp)) {
+                                Icon(K2Icons.Person, contentDescription = "نسخ اسم المستخدم", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                             }
                         }
-                        DropdownMenuItem(text = { Text(if (e.favorite) "إزالة من المفضلة" else "إضافة للمفضلة") }, onClick = {
-                            menu = false
-                            toggleFavorite(e)
-                        })
+                        IconButton(onClick = { copySensitive(ctx, "password", e.password); message = "اتنسخ الباسورد" }, modifier = Modifier.size(40.dp)) {
+                            Icon(K2Icons.Key, contentDescription = "نسخ الباسورد", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
                     }
+                    IconButton(onClick = { toggleFavorite(e) }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            if (e.favorite) K2Icons.Star else K2Icons.StarOutline,
+                            contentDescription = "مفضل",
+                            tint = if (e.favorite) K2Colors.Fav else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(10.dp))
                 }
             }
         }
@@ -1211,22 +1047,23 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** One bar, five equal slots: four tabs and the add button in the middle. */
     @Composable
     private fun BottomBar() {
-        Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(K2.Border))
-            Row(
-                Modifier.fillMaxWidth().background(K2.NavBar).padding(horizontal = K2.S, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = K2Colors.NavBar.copy(alpha = 0.96f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+            shadowElevation = 12.dp,
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TabItem(Tab.Vault, K2Icons.Vault, "الخزنة")
-                TabItem(Tab.Generator, K2Icons.Auto, "المولّد")
+                TabItem(Tab.Generator, K2Icons.Sync, "المولّد")
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.size(48.dp).clip(CircleShape).background(BrandBrush).clickable { addDialog = true },
+                        Modifier.size(56.dp).clip(CircleShape).background(BrandBrush).clickable { addDialog = true },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(K2Icons.Add, contentDescription = "إضافة", tint = K2.Ink, modifier = Modifier.size(26.dp)) }
+                    ) { Icon(K2Icons.Add, contentDescription = "إضافة", tint = K2Colors.OnPrimary, modifier = Modifier.size(30.dp)) }
                 }
                 TabItem(Tab.Tools, K2Icons.Tools, "الأدوات")
                 TabItem(Tab.Settings, K2Icons.Settings, "الإعدادات")
@@ -1237,203 +1074,96 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun RowScope.TabItem(t: Tab, icon: ImageVector, label: String) {
         val sel = tab == t
-        val tint = if (sel) K2.Primary else K2.Dim
+        val tint = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
         Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { tab = t }.padding(vertical = 6.dp),
+            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { tab = t }.padding(vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.height(4.dp))
+            Box(
+                Modifier.background(
+                    if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    RoundedCornerShape(16.dp),
+                ).padding(horizontal = 16.dp, vertical = 4.dp),
+            ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp)) }
             Text(
-                label, style = K2Type.Caption.copy(fontSize = 11.sp, color = tint),
-                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+                label, style = MaterialTheme.typography.labelSmall, color = tint,
+                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
             )
         }
     }
 
     @Composable
     private fun AddTypeDialog() {
-        TypeGridDialog(selected = null, onPick = { id -> addDialog = false; screen = Screen.Edit(null, id) }, onClose = { addDialog = false })
+        AlertDialog(
+            onDismissRequest = { addDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("إضافة عنصر") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (row in EntryTypes.all.chunked(3)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            for (t in row) {
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                                        .background(Color.White.copy(alpha = 0.06f))
+                                        .clickable { addDialog = false; screen = Screen.Edit(null, t.id) }
+                                        .padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    IconTile(t.icon, t.color, 44.dp)
+                                    Text(t.short, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { addDialog = false }) { Text("إلغاء") } },
+        )
     }
 
     @Composable
     private fun ToolsScreen() {
+        val ctx = LocalContext.current
         val withTotp = entries.filter { it.trashedAt == 0L && !it.totpSecret.isNullOrBlank() }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = K2.L),
-            verticalArrangement = Arrangement.spacedBy(K2.M),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            K2Header("الأدوات", "${entries.size} عنصر في الخزنة")
+            Text("الأدوات", style = MaterialTheme.typography.titleLarge)
 
-            K2GroupHeader("المصادقة بخطوتين (TOTP)")
-            K2Group {
+            Section("المصادقة (TOTP)") {
                 if (withTotp.isEmpty()) {
-                    K2Row(
-                        title = "مفيش مفاتيح TOTP",
-                        subtitle = "ضيف المفتاح في حساب من نوع تسجيل دخول",
-                        leading = { IconTile(K2Icons.Shield, K2.Dim) },
-                    )
-                } else {
-                    withTotp.forEachIndexed { i, e ->
-                        if (i > 0) K2Divider()
-                        Column(Modifier.padding(horizontal = K2.L, vertical = K2.M), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconTile(K2Icons.Shield, K2.Primary, 30.dp)
-                                Spacer(Modifier.width(K2.S))
-                                Text(e.title, style = K2Type.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            TotpLive(e.totpSecret!!)
-                        }
-                    }
+                    Text("مفيش حسابات فيها مفتاح TOTP. ضيف المفتاح في حساب من نوع تسجيل دخول.")
+                }
+                withTotp.forEach { e ->
+                    Text(e.title, style = MaterialTheme.typography.labelLarge)
+                    TotpLive(e.totpSecret!!)
                 }
             }
 
-            K2GroupHeader("الخزنة")
-            K2Group {
-                K2Row(
-                    title = "صحة الخزنة",
-                    subtitle = Health.summary(Health.analyze(entries, System.currentTimeMillis())),
-                    leading = { IconTile(K2Icons.Shield, K2Colors.Fair) },
-                    trailing = { K2Chevron() },
-                    onClick = { screen = Screen.Health },
-                )
-                K2Divider()
-                K2Row(
-                    title = "استيراد من ملف",
-                    subtitle = "Bitwarden JSON أو CSV (Chrome / KeePassXC / LastPass)",
-                    leading = { IconTile(K2Icons.Note, K2.Primary) },
-                    trailing = { K2Chevron() },
-                    onClick = { importEntriesLauncher.launch(arrayOf("*/*")) },
-                )
-                K2Divider()
-                K2Row(
-                    title = "تصدير CSV غير مشفر",
-                    subtitle = "نص عادي — بيتطلب الماستر باسورد",
-                    leading = { IconTile(K2Icons.Card, K2Colors.Fair) },
-                    trailing = { K2Chevron() },
-                    onClick = { needMasterForExport = true },
-                )
+            Section("صحة الخزنة") {
+                Text("اكتشف الباسوردات الضعيفة والمكررة والقديمة.")
+                OutlinedButton(onClick = { screen = Screen.Health }) { Text("فتح التقرير") }
             }
 
-            K2GroupHeader("المزامنة اليدوية")
-            K2Group {
-                K2Row(
-                    title = "استيراد ودمج ملف",
-                    subtitle = "من جهاز تاني — الأحدث بيفوز",
-                    leading = { IconTile(K2Icons.Sync, K2.Cyan) },
-                    trailing = { K2Chevron() },
-                    onClick = { mergeLauncher.launch(arrayOf("*/*")) },
-                )
-                K2Divider()
-                K2Row(
-                    title = "تصدير نسخة مشفرة",
-                    subtitle = "انقلها للجهاز التاني وامسحها بعدين",
-                    leading = { IconTile(K2Icons.LockClosed, K2.Cyan) },
-                    trailing = { K2Chevron() },
-                    onClick = { exportLauncher.launch(exportName()) },
-                )
+            Section("استيراد وتصدير") {
+                Text("استيراد من Bitwarden (JSON) أو CSV من Chrome / Bitwarden / KeePassXC / LastPass. الملفات دي غير مشفرة، امسحها بعد الاستيراد.")
+                OutlinedButton(onClick = { importEntriesLauncher.launch(arrayOf("*/*")) }) { Text("استيراد JSON / CSV") }
+                OutlinedButton(onClick = { needMasterForExport = true }) { Text("تصدير CSV غير مشفر") }
+            }
+
+            Section("المزامنة اليدوية") {
+                Text("١) استورد ودمج ملف الجهاز التاني  ٢) صدّر الملف المدموج وانقله له.")
+                OutlinedButton(onClick = { mergeLauncher.launch(arrayOf("*/*")) }) { Text("استيراد ودمج ملف") }
+                OutlinedButton(onClick = {
+                    exportLauncher.launch(exportName())
+                }) { Text("تصدير نسخة مشفرة") }
             }
 
             LanSyncSection(rawVault = { try { store.rawJson() } catch (_: Exception) { null } }, prefs = prefs)
-            Spacer(Modifier.height(K2.S))
-        }
-    }
-
-    /**
-     * Optional Drive backup. Off by default; the encrypted vault file (already sealed with the master
-     * password) is the only thing uploaded, into the app's own `drive.file` folder.
-     */
-    @Composable
-    private fun DriveBackupSection() {
-        val ctx = LocalContext.current
-        val scope = rememberCoroutineScope()
-        var connected by remember(resumeTick) { mutableStateOf(DriveBackup.isConnected(ctx)) }
-        var busy by remember { mutableStateOf(false) }
-        var reminder by remember { mutableStateOf(prefs.driveReminder) }
-        val configured = DriveBackup.isConfigured()
-        val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            reminder = granted
-            prefs.driveReminder = granted
-            BackupReminder.schedule(ctx, granted)
-            if (!granted) message = "من غير إذن الإشعارات التذكير مش هيظهر"
-        }
-        val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US) }
-
-        K2GroupHeader("النسخة الاحتياطية على درايف")
-        K2Group {
-            if (!configured) {
-                K2Row(
-                    title = "مش متاحة في النسخة دي",
-                    subtitle = "محتاجة OAuth client من Google Cloud (الخطوات في رسالة التسليم)",
-                    leading = { IconTile(K2Icons.LockClosed, K2.Dim) },
-                )
-            } else {
-                K2SwitchRow(
-                    title = "نسخة مشفرة على درايفي",
-                    subtitle = if (connected) "متوصل — الملف مشفر بالماستر باسورد" else "مش متوصل — فعّلها للتوثيق",
-                    checked = prefs.driveEnabled && connected,
-                ) { on ->
-                    if (on) {
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DriveConnect.begin(ctx))))
-                        } catch (ex: Exception) {
-                            message = "مفيش متصفح يفتح صفحة التوثيق"
-                        }
-                    } else {
-                        DriveConnect.signOut(ctx)
-                        prefs.driveEnabled = false
-                        connected = false
-                        message = "اتفصل درايف واتمسح التوكن من الجهاز"
-                    }
-                }
-                K2Divider()
-                K2Row(
-                    title = "نسخ الآن",
-                    subtitle = when {
-                        busy -> "جاري الرفع…"
-                        prefs.lastDriveMs == 0L -> "ما اتعملتش نسخة قبل كده"
-                        else -> "آخر نسخة: " + fmt.format(Date(prefs.lastDriveMs))
-                    },
-                    leading = { IconTile(K2Icons.Sync, K2.Cyan) },
-                    trailing = { K2Chevron() },
-                    onClick = {
-                        if (!connected) {
-                            message = "وصّل درايف الأول"
-                        } else if (!busy) {
-                            busy = true
-                            scope.launch {
-                                val r = withContext(Dispatchers.IO) {
-                                    try {
-                                        val raw = store.rawJson().toByteArray(Charsets.UTF_8)
-                                        "اترفعت نسخة: " + DriveBackup.upload(ctx, raw)
-                                    } catch (e: Exception) {
-                                        "فشل الرفع: " + (e.message ?: "خطأ")
-                                    }
-                                }
-                                busy = false
-                                prefs.driveNote = r
-                                if (r.startsWith("اترفعت")) prefs.lastDriveMs = System.currentTimeMillis()
-                                message = r
-                            }
-                        }
-                    },
-                )
-                K2Divider()
-                K2SwitchRow(
-                    title = "تذكير أسبوعي",
-                    subtitle = "إشعار على الموبايل لو بقالك أسبوع من غير نسخة",
-                    checked = reminder,
-                    onChange = { on ->
-                    if (on && Build.VERSION.SDK_INT >= 33 && !BackupReminder.canNotify(ctx)) {
-                        permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        reminder = on
-                        prefs.driveReminder = on
-                        BackupReminder.schedule(ctx, on)
-                    }
-                    },
-                )
-            }
         }
     }
 
@@ -1457,159 +1187,130 @@ class MainActivity : FragmentActivity() {
         }
 
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = K2.L),
-            verticalArrangement = Arrangement.spacedBy(K2.M),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            K2Header("الإعدادات", "K2Pass 1.10")
+            Text("الإعدادات", style = MaterialTheme.typography.titleLarge)
 
-            K2GroupHeader("الملء التلقائي")
-            K2Group {
-                K2Row(
-                    title = "الحالة",
-                    subtitle = if (autofillOn) "مُفعّل" else "غير مُفعّل",
-                    leading = { IconTile(K2Icons.Person, if (autofillOn) K2.Success else K2.Dim) },
-                )
+            Section("الملء التلقائي") {
+                Text("الحالة: " + if (autofillOn) "مُفعّل" else "غير مُفعّل")
                 if (!autofillOn) {
-                    K2Divider()
-                    Box(Modifier.padding(K2.L)) {
-                        K2PrimaryButton(
-                            text = "تفعيل الملء التلقائي",
-                            onClick = {
-                                startActivity(
-                                    Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:$packageName")),
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
+                    Button(onClick = {
+                        startActivity(
+                            Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:$packageName")),
                         )
-                    }
+                    }) { Text("تفعيل الملء التلقائي") }
                 }
-                K2Divider()
-                K2SwitchRow("نسخ كود TOTP بعد التعبئة", checked = copyTotp) { copyTotp = it; prefs.copyTotp = it }
-                K2Divider()
-                Box(Modifier.padding(K2.L)) {
-                    K2Field(
-                        label = "مواقع / تطبيقات ممنوعة",
-                        value = blocked, onChange = { blocked = it; prefs.blockedDomains = it },
-                        placeholder = "example.com أو androidapp://com.pkg — واحد في السطر",
-                        singleLine = false, minLines = 3, modifier = Modifier.fillMaxWidth(),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("نسخ كود TOTP بعد التعبئة", Modifier.weight(1f))
+                    Switch(checked = copyTotp, onCheckedChange = { copyTotp = it; prefs.copyTotp = it })
                 }
-            }
-
-            K2GroupHeader("الأمان")
-            K2Group {
-                K2SwitchRow("فتح بالبصمة / الوجه", checked = bioOn) { want ->
-                    val bio = BiometricUnlock(this@MainActivity)
-                    if (want) {
-                        val k = Session.keyCopy()
-                        if (!bio.isAvailable()) {
-                            message = "سجّل بصمة أو وجه في إعدادات الجهاز الأول"
-                            k?.fill(0)
-                        } else if (k != null) {
-                            bio.enroll(
-                                k,
-                                onDone = { blob -> store.saveBlob(blob); bioOn = true; k.fill(0) },
-                                onError = { m -> message = m; k.fill(0) },
-                            )
-                        }
-                    } else {
-                        bio.deleteKey()
-                        store.deleteBlob()
-                        bioOn = false
-                    }
-                }
-                K2Divider()
-                K2SwitchRow("فتح بـ PIN", checked = pinOn) { want ->
-                    if (want) pinDialog = true else { pinStore.clear(); pinOn = false }
-                }
-                K2Divider()
-                K2SwitchRow("منع لقطات الشاشة", checked = blockScr) { blockScr = it; prefs.blockScreens = it; applyScreenFlag() }
-            }
-
-            K2GroupHeader("القفل والنسخ")
-            K2Group {
-                Column(Modifier.padding(K2.L), verticalArrangement = Arrangement.spacedBy(K2.S)) {
-                    Text("القفل التلقائي بعد الخروج من التطبيق", style = K2Type.RowTitle)
-                    K2ChipStrip {
-                        for ((ms, label) in listOf(60_000L to "دقيقة", 300_000L to "5 دقايق", 900_000L to "15 دقيقة", 3_600_000L to "ساعة")) {
-                            K2Chip(label, autoLock == ms) { autoLock = ms; prefs.autoLockMs = ms }
-                        }
-                    }
-                }
-                K2Divider()
-                Column(Modifier.padding(K2.L), verticalArrangement = Arrangement.spacedBy(K2.S)) {
-                    Text("مسح الحافظة بعد النسخ", style = K2Type.RowTitle)
-                    K2ChipStrip {
-                        for ((sec, label) in listOf(10 to "10 ث", 20 to "20 ث", 30 to "30 ث", 60 to "60 ث", 0 to "مفيش")) {
-                            K2Chip(label, clipSec == sec) { clipSec = sec; prefs.clipClearSec = sec }
-                        }
-                    }
-                }
-            }
-
-            K2GroupHeader("الماستر باسورد")
-            K2Card {
-                K2SecondaryButton(
-                    text = if (pwOpen) "إخفاء" else "تغيير الماستر باسورد",
-                    onClick = { pwOpen = !pwOpen },
-                    modifier = Modifier.fillMaxWidth(),
+                Text("مواقع / تطبيقات ممنوعة (واحد في السطر، مثال: example.com أو androidapp://com.pkg)", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    colors = k2FieldColors(),
+                    value = blocked, onValueChange = { blocked = it; prefs.blockedDomains = it },
+                    minLines = 2, modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            Section("الأمان") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("فتح بالبصمة / الوجه", Modifier.weight(1f))
+                    Switch(checked = bioOn, onCheckedChange = { want ->
+                        val bio = BiometricUnlock(this@MainActivity)
+                        if (want) {
+                            val k = Session.keyCopy()
+                            if (!bio.isAvailable()) {
+                                message = "سجّل بصمة أو وجه في إعدادات الجهاز الأول"
+                                k?.fill(0)
+                            } else if (k != null) {
+                                bio.enroll(
+                                    k,
+                                    onDone = { blob -> store.saveBlob(blob); bioOn = true; k.fill(0) },
+                                    onError = { m -> message = m; k.fill(0) },
+                                )
+                            }
+                        } else {
+                            bio.deleteKey()
+                            store.deleteBlob()
+                            bioOn = false
+                        }
+                    })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("فتح بـ PIN", Modifier.weight(1f))
+                    Switch(checked = pinOn, onCheckedChange = { want ->
+                        if (want) pinDialog = true else { pinStore.clear(); pinOn = false }
+                    })
+                }
+                Text("القفل التلقائي بعد الخروج من التطبيق", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((ms, label) in listOf(60_000L to "دقيقة", 300_000L to "5 دقايق", 900_000L to "15 دقيقة", 3_600_000L to "ساعة")) {
+                        FilterChip(selected = autoLock == ms, onClick = { autoLock = ms; prefs.autoLockMs = ms }, label = { Text(label) })
+                    }
+                }
+                Text("مسح الحافظة بعد النسخ", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((sec, label) in listOf(10 to "10 ث", 20 to "20 ث", 30 to "30 ث", 60 to "60 ث", 0 to "مفيش")) {
+                        FilterChip(selected = clipSec == sec, onClick = { clipSec = sec; prefs.clipClearSec = sec }, label = { Text(label) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("منع لقطات الشاشة", Modifier.weight(1f))
+                    Switch(checked = blockScr, onCheckedChange = { blockScr = it; prefs.blockScreens = it; applyScreenFlag() })
+                }
+                OutlinedButton(onClick = { pwOpen = !pwOpen }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (pwOpen) "إخفاء تغيير الماستر باسورد" else "تغيير الماستر باسورد")
+                }
                 if (pwOpen) {
-                    PasswordField("الحالي", cur, !busy) { cur = it }
-                    PasswordField("الجديد (10 حروف على الأقل)", new1, !busy) { new1 = it }
-                    PasswordField("تأكيد الجديد", new2, !busy) { new2 = it }
-                    K2PrimaryButton(
-                        text = "تغيير",
-                        onClick = {
-                            if (new1.length < 10) {
-                                message = "الماستر الجديد لازم يكون 10 حروف على الأقل"
-                            } else if (new1 != new2) {
-                                message = "التأكيد مش مطابق"
-                            } else {
-                                busy = true
-                                val curChars = cur.toCharArray()
-                                val newChars = new1.toCharArray()
-                                scope.launch {
-                                    val nf = withContext(Dispatchers.Default) {
-                                        try {
-                                            val f = Session.file!!
-                                            VaultCrypto.unlock(f, curChars).fill(0) // verifies the current password
-                                            val k = Session.keyCopy()!!
-                                            try { VaultCrypto.changeMasterPassword(f, k, newChars) } finally { k.fill(0) }
-                                        } catch (e: Exception) {
-                                            null
-                                        } finally {
-                                            curChars.fill('\u0000')
-                                            newChars.fill('\u0000')
-                                        }
-                                    }
-                                    busy = false
-                                    if (nf == null) {
-                                        message = "الماستر الحالي غلط"
-                                    } else {
-                                        store.save(nf)
-                                        Session.setFile(nf)
-                                        store.markMasterUnlock()
-                                        cur = ""; new1 = ""; new2 = ""
-                                        message = "اتغيّر الماستر باسورد"
-                                    }
+                PasswordField("الحالي", cur, !busy) { cur = it }
+                PasswordField("الجديد (10 حروف على الأقل)", new1, !busy) { new1 = it }
+                PasswordField("تأكيد الجديد", new2, !busy) { new2 = it }
+                Button(enabled = !busy, onClick = {
+                    if (new1.length < 10) {
+                        message = "الماستر الجديد لازم يكون 10 حروف على الأقل"
+                    } else if (new1 != new2) {
+                        message = "التأكيد مش مطابق"
+                    } else {
+                        busy = true
+                        val curChars = cur.toCharArray()
+                        val newChars = new1.toCharArray()
+                        scope.launch {
+                            val nf = withContext(Dispatchers.Default) {
+                                try {
+                                    val f = Session.file!!
+                                    VaultCrypto.unlock(f, curChars).fill(0) // verifies the current password
+                                    val k = Session.keyCopy()!!
+                                    try { VaultCrypto.changeMasterPassword(f, k, newChars) } finally { k.fill(0) }
+                                } catch (e: Exception) {
+                                    null
+                                } finally {
+                                    curChars.fill('\u0000')
+                                    newChars.fill('\u0000')
                                 }
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(), enabled = !busy,
-                    )
+                            busy = false
+                            if (nf == null) {
+                                message = "الماستر الحالي غلط"
+                            } else {
+                                store.save(nf)
+                                Session.setFile(nf)
+                                store.markMasterUnlock()
+                                cur = ""; new1 = ""; new2 = ""
+                                message = "اتغيّر الماستر باسورد"
+                            }
+                        }
+                    }
+                }) { Text("تغيير") }
                 }
             }
-
-            DriveBackupSection()
 
             UpdateSection()
 
             Text(
-                "K2Pass — الخزنة أوفلاين بالكامل. الإنترنت لزر التحديث وللنسخة الاحتياطية على درايف (اختياري) بس",
-                style = K2Type.Caption, modifier = Modifier.padding(horizontal = 4.dp, vertical = K2.S),
+                "K2Pass — الخزنة أوفلاين بالكامل، والإنترنت لزر التحديث فقط",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(K2.S))
         }
     }
 }

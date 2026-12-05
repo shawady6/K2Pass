@@ -1,15 +1,11 @@
 package com.shawady.vault.app
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,9 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shawady.vault.core.Entry
 
 /**
@@ -53,26 +47,11 @@ fun FolderPicker(selected: String, onSelect: (String) -> Unit, newFolders: Mutab
     var creating by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     val label = Folders.nameOf(selected, folders) ?: "بدون فولدر"
-    Row(
-        Modifier.fillMaxWidth().clickable { open = true }.padding(K2.L),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconTile(K2Icons.Folder, K2.Primary, 34.dp)
-        Spacer(Modifier.width(K2.M))
-        Column(Modifier.weight(1f)) {
-            Text("الفولدر", style = K2Type.Section)
-            Text(label, style = K2Type.RowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        K2Chevron()
-    }
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("📂 الفولدر: $label") }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = K2.Card,
-            titleContentColor = K2.Text,
-            textContentColor = K2.Dim,
-            title = { Text("اختار الفولدر", style = K2Type.RowTitle.copy(fontSize = 18.sp)) },
+            title = { Text("اختار الفولدر") },
             text = {
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     TextButton(onClick = { onSelect("other"); open = false }) { Text("بدون فولدر") }

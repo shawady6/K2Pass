@@ -1,3 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- The only network code in the app: Google Drive backup. Nothing else in K2Pass talks to the internet. -->
-<manifest />
