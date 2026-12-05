@@ -8,7 +8,7 @@ pub mod local;
 use base64::Engine;
 use hmac::{Hmac, Mac};
 use rand::RngCore;
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Arc, Mutex};
@@ -36,13 +36,22 @@ pub fn new_secret() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
 }
 
-fn authorised(secrets: &[Vec<u8>], tag: &str, nonce: &str, given: &str) -> bool {
+/// Returns the paired secret that signed this request (constant time per secret), if any.
+fn authorised(secrets: &[Vec<u8>], tag: &str, nonce: &str, given: &str) -> Option<Vec<u8>> {
     let msg = format!("{tag}|{nonce}");
-    let mut ok = false;
+    let mut found = None;
     for s in secrets {
-        ok |= bool::from(mac_hex(s, &msg).as_bytes().ct_eq(given.as_bytes()));
+        if bool::from(mac_hex(s, &msg).as_bytes().ct_eq(given.as_bytes())) {
+            found = Some(s.clone());
+        }
     }
-    ok
+    found
+}
+
+/// Revision counter of a vault file (`rev` at top level; 0 when absent).
+pub fn rev_of(json: &str) -> u64 {
+    let Some(i) = json.find("\"rev\"") else { return 0 };
+    json[i + 5..].trim_start().trim_start_matches(':').trim_start().chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0)
 }
 
 pub struct Receiver {
@@ -86,24 +95,38 @@ impl Receiver {
                         let a = query.split('&').find_map(|kv| kv.strip_prefix("a=")).unwrap_or("");
                         let (nonce, given) = a.split_once('.').unwrap_or(("", ""));
                         let fresh = nonces.lock().unwrap().remove(nonce).map(|t| t.elapsed() < NONCE_TTL).unwrap_or(false);
-                        if !fresh || !authorised(&secrets, "v", nonce, given) {
+                        let secret = if fresh { authorised(&secrets, "v", nonce, given) } else { None };
+                        let Some(secret) = secret else {
                             std::thread::sleep(Duration::from_millis(400));
                             respond(req, 403, "denied");
                             continue;
-                        }
+                        };
                         match provider.lock().unwrap().clone() {
                             Some(v) => {
-                                respond(req, 200, &v);
+                                // Sign the answer so the phone can tell it came from a holder of the secret.
+                                let rev = rev_of(&v);
+                                let hash = hex::encode(Sha256::digest(v.as_bytes()));
+                                let mac = mac_hex(&secret, &format!("r|{nonce}|{rev}|{hash}"));
+                                let h = |k: &str, val: &str| tiny_http::Header::from_bytes(k.as_bytes(), val.as_bytes()).unwrap();
+                                let _ = req.respond(
+                                    tiny_http::Response::from_string(v)
+                                        .with_header(h("X-K2-Rev", &rev.to_string()))
+                                        .with_header(h("X-K2-Mac", &mac)),
+                                );
                                 on_served();
                             }
                             None => respond(req, 404, "no vault"),
                         }
                     }
+                    (tiny_http::Method::Get, "/info") => {
+                        let rev = provider.lock().unwrap().as_deref().map(rev_of).unwrap_or(0);
+                        respond(req, 200, &format!("{{\"app\":\"k2pass\",\"rev\":{rev}}}"));
+                    }
                     (tiny_http::Method::Post, "/push") => {
                         let a = query.split('&').find_map(|kv| kv.strip_prefix("a=")).unwrap_or("");
                         let (nonce, given) = a.split_once('.').unwrap_or(("", ""));
                         let fresh = nonces.lock().unwrap().remove(nonce).map(|t| t.elapsed() < NONCE_TTL).unwrap_or(false);
-                        if !fresh || !authorised(&secrets, "p", nonce, given) {
+                        if !fresh || authorised(&secrets, "p", nonce, given).is_none() {
                             std::thread::sleep(Duration::from_millis(400));
                             respond(req, 403, "denied");
                             continue;
@@ -115,6 +138,13 @@ impl Receiver {
                         }
                         if !(body.contains("\"wk\"") && body.contains("\"data\"")) {
                             respond(req, 400, "not a vault");
+                            continue;
+                        }
+                        // Never take a copy that is behind ours (replay / rollback).
+                        let theirs = req.headers().iter().find(|h| h.field.equiv("X-K2-Rev")).and_then(|h| h.value.as_str().parse().ok()).unwrap_or_else(|| rev_of(&body));
+                        let ours = provider.lock().unwrap().as_deref().map(rev_of).unwrap_or(0);
+                        if theirs < ours {
+                            respond(req, 409, "stale revision");
                             continue;
                         }
                         on_vault(body);
@@ -202,6 +232,36 @@ mod tests {
         let (_, n5) = http(r.port, "GET /n HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
         let wrongtag = format!("{n5}.{}", mac_hex(&secret, &format!("p|{n5}")));
         assert_eq!(http(r.port, &format!("GET /v?a={wrongtag} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")).0, 403);
+        r.stop();
+    }
+
+    #[test]
+    fn served_vault_is_signed_info_works_and_stale_push_is_409() {
+        let secret: Vec<u8> = (0..32).collect();
+        let vault = r#"{"v":1,"rev":5,"wk":"m","data":"d"}"#.to_string();
+        let slot = Arc::new(Mutex::new(Some(vault.clone())));
+        let r = Receiver::start(0, vec![vec![1u8; 32], secret.clone()], slot, |_| {}, || {}).unwrap();
+        let nonce_of = || http(r.port, "GET /n HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").1;
+        let n = nonce_of();
+        let a = format!("{n}.{}", mac_hex(&secret, &format!("v|{n}")));
+        let mut s = TcpStream::connect(("127.0.0.1", r.port)).unwrap();
+        s.write_all(format!("GET /v?a={a} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        let lower = out.to_lowercase();
+        assert!(lower.contains("x-k2-rev: 5"));
+        let mac = lower.split("x-k2-mac: ").nth(1).unwrap().lines().next().unwrap().trim().to_string();
+        assert!(client::verify_response(&secret, &n, 5, vault.as_bytes(), &mac));
+        assert!(!client::verify_response(&[1u8; 32], &n, 5, vault.as_bytes(), &mac));
+        assert_eq!(http(r.port, "GET /info HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").1, r#"{"app":"k2pass","rev":5}"#);
+        // older revision is refused, same/newer accepted
+        let n = nonce_of();
+        let a = format!("{n}.{}", mac_hex(&secret, &format!("p|{n}")));
+        let old = r#"{"v":1,"rev":4,"wk":"x","data":"y"}"#;
+        assert_eq!(post(r.port, &a, old).0, 409);
+        let n = nonce_of();
+        let a = format!("{n}.{}", mac_hex(&secret, &format!("p|{n}")));
+        assert_eq!(post(r.port, &a, r#"{"v":1,"rev":5,"wk":"x","data":"y"}"#).0, 200);
         r.stop();
     }
 }

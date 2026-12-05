@@ -143,6 +143,7 @@ fn phone_pull(addr: String, secrets: Vec<String>) -> Result<String, String> {
             Ok(v) => return Ok(v),
             Err(k2_lan::client::PullError::Denied) => continue,
             Err(k2_lan::client::PullError::NoServer) => return Err("مفيش سيرفر K2Pass على العنوان ده. افتح شاشة المزامنة على الموبايل وامسح الكود.".into()),
+            Err(k2_lan::client::PullError::Unsigned) => return Err("رد الموبايل مش موقّع. حدّث تطبيق الموبايل لنسخة 1.12 أو أحدث، أو امسح الكود تاني.".into()),
             Err(_) => return Err("رد غير متوقع من الموبايل.".into()),
         }
     }

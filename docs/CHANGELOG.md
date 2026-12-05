@@ -224,3 +224,8 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 
 ## 2026-10-31 — v0.1 (commit 1e5fa4b)
 - Initial Android app + `vault-core`: master password, Argon2id/AES-GCM envelope, biometric unlock, autofill service, manual merge-sync, GitHub Actions APK build.
+
+## Windows 0.7.0 (with phone 1.12.0 protocol)
+- PC receiver signs `/v` answers (`X-K2-Mac`, `X-K2-Rev`), serves `GET /info`, refuses stale pushes (409).
+- PC client reads gzip and verifies the phone's `X-K2-Mac`; unsigned answers are refused.
+- Phone no longer accepts unsigned answers from the PC (legacy exception removed). Update both apps together.

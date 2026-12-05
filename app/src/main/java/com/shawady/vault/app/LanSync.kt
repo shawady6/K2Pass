@@ -352,7 +352,7 @@ object PcAutoSync {
         var note = "الكمبيوتر مش متاح (مقفول أو الجدار الناري)"
         for (a in addrs) {
             // The PC speaks the older protocol: it does not sign responses, so it is a legacy peer.
-            val out = LanSyncOps.syncNow(ctx, store, a.first, a.second, secret, allowLegacy = true)
+            val out = LanSyncOps.syncNow(ctx, store, a.first, a.second, secret)
             if (out.ok) {
                 note = if (out.changed) "تمت المزامنة مع الكمبيوتر (فيه تحديثات)" else "تمت المزامنة مع الكمبيوتر"
                 if (out.changed) ui.post(onMerged)
