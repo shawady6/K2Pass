@@ -247,3 +247,7 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 
 ## Windows 0.8.2
 - Sync menu restyled with the app menu style (buttons were unreadable).
+
+## Android 1.13.0 / Windows 0.9.0 — phone leads the exchange
+- Phone exchanges with the PC (push, then pull the merged copy) on app resume, every 45 s while in front, and after each save; rescans the Wi-Fi when the PC moved.
+- PC learns the phone address from the phone connection itself; new diagnostics button in the sync menu.

@@ -127,9 +127,8 @@ pub fn push(host: &str, port: u16, secret: &[u8], vault: &str) -> Result<(), Pul
     }
 }
 
-/// Scans every host of the given /24 prefixes ("192.168.1") for an open `port` (fast TCP connect), then pulls from each responder
-/// with each secret. Returns (ip, vault) of the first that accepts.
-pub fn find_phone(prefixes: &[String], port: u16, secrets: &[Vec<u8>]) -> Option<(String, String)> {
+/// Hosts of the given /24 prefixes ("192.168.1") that accept a TCP connection on `port` (fast parallel connect).
+pub fn scan_open(prefixes: &[String], port: u16) -> Vec<String> {
     let (tx, rx) = mpsc::channel();
     let mut n = 0;
     for p in prefixes {
@@ -138,7 +137,7 @@ pub fn find_phone(prefixes: &[String], port: u16, secrets: &[Vec<u8>]) -> Option
             let tx = tx.clone();
             n += 1;
             std::thread::spawn(move || {
-                let ok = format!("{ip}:{port}").parse::<SocketAddr>().ok().map(|a| TcpStream::connect_timeout(&a, Duration::from_millis(400)).is_ok()).unwrap_or(false);
+                let ok = format!("{ip}:{port}").parse::<SocketAddr>().ok().map(|a| TcpStream::connect_timeout(&a, Duration::from_millis(800)).is_ok()).unwrap_or(false);
                 let _ = tx.send(if ok { Some(ip) } else { None });
             });
         }
@@ -150,7 +149,13 @@ pub fn find_phone(prefixes: &[String], port: u16, secrets: &[Vec<u8>]) -> Option
             hits.push(ip);
         }
     }
-    for ip in hits {
+    hits
+}
+
+/// Scans the /24 prefixes for an open `port`, then pulls from each responder with each secret.
+/// Returns (ip, vault) of the first that accepts.
+pub fn find_phone(prefixes: &[String], port: u16, secrets: &[Vec<u8>]) -> Option<(String, String)> {
+    for ip in scan_open(prefixes, port) {
         for s in secrets {
             if let Ok(v) = pull(&ip, port, s) {
                 return Some((ip, v));

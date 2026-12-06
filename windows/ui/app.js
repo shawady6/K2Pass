@@ -300,7 +300,7 @@ async function onPushed(text, pulled) {
     show('v-unlock'); $('pw').focus();
   } catch (e) { msg('الملف اللي وصل مش خزنة صالحة.', 'bad'); }
 }
-if (T) { T.event.listen('vault-pushed', (ev) => onPushed(ev.payload)); T.event.listen('vault-served', () => store.set('dirty', false)); }
+if (T) { T.event.listen('phone-seen', (ev) => { store.set('phoneAddr', ev.payload); setPhoneStatus(ev.payload); }); T.event.listen('vault-pushed', (ev) => onPushed(ev.payload)); T.event.listen('vault-served', () => store.set('dirty', false)); }
 window.__k2push = onPushed;                                // test hook (plain-browser tests)
 
 $('btn-unlock').onclick = doUnlock; $('pw').onkeydown = (e) => { if (e.key === 'Enter') doUnlock(); };
@@ -308,6 +308,7 @@ $('btn-lock').onclick = lock; $('s-pair').onclick = () => openPair(false); $('q'
 $('btn-pair').onclick = () => openPair(false); $('btn-sync').onclick = (ev) => { ev.stopPropagation(); toggleSyncMenu(); };
 $('sync-pull').onclick = () => { toggleSyncMenu(false); phoneAction('pull'); };
 $('sync-push').onclick = () => { toggleSyncMenu(false); phoneAction('push'); };
+$('sync-diag').onclick = async () => { const o = $('diag-out'); o.classList.remove('hidden'); o.textContent = 'بفحص الشبكة…'; try { o.textContent = (await invoke('phone_diag', { secrets: secretsList() })).join('\n'); } catch (e) { o.textContent = String(e); } };
 $('sync-both').onclick = () => { toggleSyncMenu(false); phoneAction('both'); };
 $('auto-sync').onchange = (e) => { store.set('autoSync', e.target.checked); startSyncLoop(); };
 document.addEventListener('click', (ev) => { const m = $('sync-menu'); if (m && !m.classList.contains('hidden') && !m.contains(ev.target)) m.classList.add('hidden'); }); $('go-pair').onclick = () => openPair(true);

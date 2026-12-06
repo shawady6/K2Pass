@@ -225,8 +225,23 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private val exchangeUi = android.os.Handler(android.os.Looper.getMainLooper())
+    private val exchangeTick = object : Runnable {
+        override fun run() {
+            if (Session.unlocked) PcAutoSync.now(prefs, store) { refreshEntries() }
+            exchangeUi.postDelayed(this, 45_000)
+        }
+    }
+
+    override fun onPause() {
+        exchangeUi.removeCallbacks(exchangeTick)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        exchangeUi.removeCallbacks(exchangeTick)
+        exchangeUi.post(exchangeTick)          // phone leads: exchange with the PC now and every 45 s while in front
         resumeTick++
         applyScreenFlag()
         // The autofill "add account" page may have saved a new entry while the app was open.

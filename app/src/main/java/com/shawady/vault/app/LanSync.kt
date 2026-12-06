@@ -263,27 +263,59 @@ object PcAutoSync {
         ui.postDelayed(r, 4000)
     }
 
+    @Volatile private var busy = false
+    @Volatile private var lastRun = 0L
+    @Volatile private var lastScan = 0L
+
+    /**
+     * The phone leads: push our vault to the PC, then pull the PC's merged vault back (newest entry wins, older is discarded).
+     * Called on app resume, every ~45 s while the app is in front, and after each save. Throttled to once per 15 s.
+     */
+    fun now(prefs: AppPrefs, store: VaultStore, onMerged: () -> Unit) {
+        if (prefs.pcTarget.isEmpty() || busy) return
+        if (System.currentTimeMillis() - lastRun < 15_000) return
+        lastRun = System.currentTimeMillis()
+        Thread { run(prefs, store, onMerged) }.start()
+    }
+
+    private fun tryPush(addrs: List<Pair<String, Int>>, secret: ByteArray, vault: String): Pair<LanPushClient.Result, Pair<String, Int>?> {
+        var res = LanPushClient.Result.UNREACHABLE
+        for (a in addrs) { res = LanPushClient.push(a.first, a.second, secret, vault, 2500); if (res != LanPushClient.Result.UNREACHABLE) return res to a }
+        return res to null
+    }
+
     fun run(prefs: AppPrefs, store: VaultStore, onMerged: () -> Unit): String {
         val (secret, addrs) = parse(prefs.pcTarget) ?: return "no target"
-        val vault = store.rawJson()
-        var res = LanPushClient.Result.UNREACHABLE
-        var host: Pair<String, Int>? = null
-        for (a in addrs) { res = LanPushClient.push(a.first, a.second, secret, vault, 2500); if (res != LanPushClient.Result.UNREACHABLE) { host = a; break } }
-        val note = when (res) {
-            LanPushClient.Result.OK -> {
-                // The PC merges what we just sent and republishes; asking at once would return its stale copy.
-                Thread.sleep(1500)
-                val back = LanPushClient.pull(host!!.first, host.second, secret, 4000)
-                if (back != null && mergeBack(store, back)) ui.post(onMerged)
-                "تمت المزامنة مع الكمبيوتر"
+        busy = true
+        try {
+            val vault = store.rawJson()
+            var (res, host) = tryPush(addrs, secret, vault)
+            if (res == LanPushClient.Result.UNREACHABLE && System.currentTimeMillis() - lastScan > 60_000) {
+                // The PC may have a new address (DHCP): look for it on this Wi-Fi, remember it, try again.
+                lastScan = System.currentTimeMillis()
+                val port = addrs.firstOrNull()?.second ?: 8766
+                val found = LanPushClient.scan(localIps().map { it.substringBeforeLast('.') }.distinct(), port).firstOrNull()
+                if (found != null) {
+                    prefs.pcTarget = prefs.pcTarget.substringBefore('@') + "@$found:$port"
+                    val r = tryPush(listOf(found to port), secret, vault); res = r.first; host = r.second
+                }
             }
-            LanPushClient.Result.DENIED -> "الكمبيوتر رفض الكود (اعمل ربط جديد)"
-            LanPushClient.Result.REJECTED -> "الكمبيوتر ما قبلش الملف"
-            LanPushClient.Result.UNREACHABLE -> "الكمبيوتر مش متاح (مقفول أو الجدار الناري)"
-        }
-        prefs.pcSyncNote = note
-        if (res == LanPushClient.Result.OK) prefs.pcSyncMs = System.currentTimeMillis()
-        return note
+            val note = when (res) {
+                LanPushClient.Result.OK -> {
+                    // The PC merges what we just sent and republishes; asking at once would return its stale copy.
+                    Thread.sleep(1500)
+                    val back = LanPushClient.pull(host!!.first, host.second, secret, 4000)
+                    if (back != null && mergeBack(store, back)) ui.post(onMerged)
+                    if (back == null) "اتبعتت للكمبيوتر، بس رد الكمبيوتر مش موثّق (حدّث تطبيق الكمبيوتر)" else "تمت المزامنة مع الكمبيوتر"
+                }
+                LanPushClient.Result.DENIED -> "الكمبيوتر رفض الكود (اعمل ربط جديد)"
+                LanPushClient.Result.REJECTED -> "الكمبيوتر ما قبلش الملف"
+                LanPushClient.Result.UNREACHABLE -> "الكمبيوتر مش متاح (مقفول أو مش على نفس الواي فاي)"
+            }
+            prefs.pcSyncNote = note
+            if (res == LanPushClient.Result.OK) prefs.pcSyncMs = System.currentTimeMillis()
+            return note
+        } finally { busy = false }
     }
 
     /** Merge the PC's vault into the open vault; true when something changed. Needs the vault unlocked. */

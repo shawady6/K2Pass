@@ -54,12 +54,12 @@ pub struct Receiver {
 }
 
 impl Receiver {
-    /// Starts listening on 0.0.0.0:`port` (0 = any free port). `on_vault(text)` runs for every authorised push.
+    /// Starts listening on 0.0.0.0:`port` (0 = any free port). `on_vault(text, sender_ip)` runs for every authorised push.
     pub fn start(
         port: u16,
         secrets: Vec<Vec<u8>>,
         provider: Arc<Mutex<Option<String>>>,
-        on_vault: impl Fn(String) + Send + Sync + 'static,
+        on_vault: impl Fn(String, String) + Send + Sync + 'static,
         on_served: impl Fn() + Send + Sync + 'static,
     ) -> Result<Receiver, String> {
         let server = tiny_http::Server::http(("0.0.0.0", port)).map_err(|e| e.to_string())?;
@@ -124,7 +124,8 @@ impl Receiver {
                             respond(req, 400, "not a vault");
                             continue;
                         }
-                        on_vault(body);
+                        let ip = req.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+                        on_vault(body, ip);
                         respond(req, 200, "ok");
                     }
                     _ => respond(req, 404, "not found"),
@@ -192,7 +193,7 @@ mod tests {
         let slot = Arc::new(Mutex::new(Some(r#"{\"v\":1,\"wk\":\"m\",\"data\":\"merged\"}"#.to_string())));
         let served = Arc::new(Mutex::new(0));
         let s2 = served.clone();
-        let r = Receiver::start(0, vec![secret.clone()], slot, move |v| g2.lock().unwrap().push(v), move || *s2.lock().unwrap() += 1).unwrap();
+        let r = Receiver::start(0, vec![secret.clone()], slot, move |v, ip| { assert!(!ip.is_empty()); g2.lock().unwrap().push(v) }, move || *s2.lock().unwrap() += 1).unwrap();
         let vault = r#"{"v":1,"wk":"x","data":"y"}"#;
 
         let (c, nonce) = http(r.port, "GET /n HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");

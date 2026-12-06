@@ -92,7 +92,8 @@ fn lan_start(app: tauri::AppHandle, lan: State<Lan>, ext: State<Ext>, secrets: V
             port,
             keys.clone(),
             ext.vault.clone(),
-            move |vault| {
+            move |vault, ip| {
+                let _ = h1.emit("phone-seen", ip);      // the sender's address: no scanning needed to find the phone
                 let _ = h1.emit("vault-pushed", vault);
             },
             move || {
@@ -148,6 +149,34 @@ fn phone_pull(addr: String, secrets: Vec<String>) -> Result<String, String> {
         }
     }
     Err("الموبايل رفض الكود. امسح كود جديد.".into())
+}
+
+/// Step-by-step report of what this PC can see: its addresses, who answers on the phone port, and what each answer is.
+#[tauri::command(async)]
+fn phone_diag(secrets: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let ips = private_ips();
+    out.push(format!("عناوين الكمبيوتر: {}", if ips.is_empty() { "مفيش شبكة محلية".to_string() } else { ips.join(", ") }));
+    let prefixes: Vec<String> = ips.iter().take(3).map(|ip| ip.rsplitn(2, '.').nth(1).unwrap_or("").to_string()).collect();
+    let ks = keys(&secrets);
+    out.push(format!("أسرار الربط: {}", ks.len()));
+    let hits = k2_lan::client::scan_open(&prefixes, k2_lan::client::PHONE_PORT);
+    if hits.is_empty() {
+        out.push("مفيش أي جهاز على الشبكة فاتح بورت 8765. شاشة المزامنة على الموبايل مفتوحة؟ وهو على نفس الواي فاي؟".into());
+    }
+    for ip in hits {
+        let mut verdict = "رفض كل الأكواد (ربط قديم؟ امسح كود جديد)".to_string();
+        for k in &ks {
+            match k2_lan::client::pull(&ip, k2_lan::client::PHONE_PORT, k) {
+                Ok(_) => { verdict = "تمام ✔ بيرد وموقّع".into(); break; }
+                Err(k2_lan::client::PullError::Unsigned) => { verdict = "بيرد بس من غير توقيع (نسخة الموبايل قديمة؟)".into(); break; }
+                Err(k2_lan::client::PullError::Bad) => { verdict = "رد غير متوقع".into(); break; }
+                Err(_) => {}
+            }
+        }
+        out.push(format!("{ip}: {verdict}"));
+    }
+    out
 }
 
 /// PC → phone: send the merged vault file back to the phone (so both end up with the newest of each entry).
@@ -270,7 +299,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Lan::default())
         .manage(Ext { dir, version: bundle.version, id, vault, server: Mutex::new(server) })
-        .invoke_handler(tauri::generate_handler![lan_start, lan_stop, new_secret, phone_find, phone_pull, phone_push, vault_publish, ext_info, ext_open_folder, allow_firewall, update_check, update_install, app_version, backup_save])
+        .invoke_handler(tauri::generate_handler![lan_start, lan_stop, new_secret, phone_find, phone_pull, phone_push, phone_diag, vault_publish, ext_info, ext_open_folder, allow_firewall, update_check, update_install, app_version, backup_save])
         .run(tauri::generate_context!())
         .expect("error while running K2Pass");
 }
