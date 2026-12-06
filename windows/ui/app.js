@@ -124,30 +124,31 @@ async function checkPhone() {
   return findPhone();
 }
 /** kind: 'pull' (phone -> PC), 'push' (PC -> phone) or 'both'. The newest edit of each entry wins whenever vaults are merged. */
-async function phoneAction(kind) {
+async function phoneAction(kind, auto) {
   if (!T || syncing) return;
-  if (!key) { toast('افتح الخزنة الأول'); return; }
-  if (!secretsList().length) { toast('اربط الموبايل الأول (زرار الموبايل فوق)'); return; }
+  const say = (m) => { if (!auto) toast(m); };   // automatic rounds stay silent
+  if (!key) { say('افتح الخزنة الأول'); return; }
+  if (!secretsList().length) { say('اربط الموبايل الأول (زرار الموبايل فوق)'); return; }
   syncing = true; const btn = $('btn-sync'); btn.classList.add('busy');
   try {
     const hit = await checkPhone();
-    if (!hit) { toast('مش لاقي الموبايل. افتح شاشة المزامنة عليه وخلّي الخزنة مفتوحة.'); return; }
+    if (!hit) { say('مش لاقي الموبايل. افتح شاشة المزامنة عليه وخلّي الخزنة مفتوحة.'); return; }
     const addr = hit.ip;
     if (kind !== 'push') {
-      if (!(await mergeIn(hit.vault, true))) { toast('خزنة الموبايل مختلفة عن خزنة الكمبيوتر.'); return; }
-      if (kind === 'pull') { toast('اتسحبت خزنة الموبايل واتدمجت ✔'); return; }
+      if (!(await mergeIn(hit.vault, true))) { say('خزنة الموبايل مختلفة عن خزنة الكمبيوتر.'); return; }
+      if (kind === 'pull') { say('اتسحبت خزنة الموبايل واتدمجت ✔'); return; }
     }
-    const r = await invoke('phone_push', { addr, secrets: secretsList(), vault: store.get('vault', '') }).catch((e) => { toast(String(e)); return null; });
-    if (r === 'ok') { store.set('dirty', false); toast(kind === 'both' ? 'اتبادلت الخزنة مع الموبايل ✔' : 'الخزنة اتبعتت للموبايل ✔'); }
-    else if (r === 'locked') toast('خزنة الموبايل مقفولة. افتحها وجرّب تاني.');
-  } catch (e) { toast(String(e)); }
+    const r = await invoke('phone_push', { addr, secrets: secretsList(), vault: store.get('vault', '') }).catch((e) => { say(String(e)); return null; });
+    if (r === 'ok') { store.set('dirty', false); say(kind === 'both' ? 'اتبادلت الخزنة مع الموبايل ✔' : 'الخزنة اتبعتت للموبايل ✔'); }
+    else if (r === 'locked') say('خزنة الموبايل مقفولة. افتحها وجرّب تاني.');
+  } catch (e) { say(String(e)); }
   finally { syncing = false; btn.classList.remove('busy'); }
 }
-function startSyncLoop() { clearInterval(syncTimer); if (T && store.get('autoSync', false)) syncTimer = setInterval(() => { if (key && !syncing) phoneAction('both'); }, 20000); }
+function startSyncLoop() { clearInterval(syncTimer); if (T && store.get('autoSync', true)) syncTimer = setInterval(() => { if (key && !syncing) phoneAction('both', true); }, 15000); }
 function toggleSyncMenu(force) {
   const m = $('sync-menu'); const show = force ?? m.classList.contains('hidden');
   m.classList.toggle('hidden', !show);
-  if (show) { $('auto-sync').checked = store.get('autoSync', false); setPhoneStatus(''); $('phone-st').textContent = 'بدوّر على الموبايل…'; checkPhone(); }
+  if (show) { $('auto-sync').checked = store.get('autoSync', true); setPhoneStatus(''); $('phone-st').textContent = 'بدوّر على الموبايل…'; checkPhone(); }
 }
 
 function lock() { clearInterval(syncTimer); key = null; raw = []; entries = []; folders = []; openId = null; clearInterval(otpTimer); $('list').innerHTML = ''; $('detail').innerHTML = '<p class="empty">اختار عنصر من القايمة</p>'; $('q').value = ''; if (vaultFile) { show('v-unlock'); $('pw').focus(); } }

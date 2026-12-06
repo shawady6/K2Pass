@@ -139,17 +139,24 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
     }
     /** Phone -> PC only. */
     fun sendOnly() { findPc { pushToPc() } }
-    fun pullNow() {
+    fun pullNow(quiet: Boolean = false) {
         val t = PcAutoSync.parse(pcTarget) ?: return
-        status = "باسحب من الكمبيوتر…"
+        if (!quiet) status = "باسحب من الكمبيوتر…"
         Thread {
             var text: String? = null
             for (a in t.second) { text = LanPushClient.pull(a.first, a.second, t.first, 4000); if (text != null) break }
-            val res = text?.let { PcAutoSync.mergeIncoming(VaultStore(ctx), it) }
-            main.post { status = when { text == null -> "الكمبيوتر مش متاح أو رده مش موثّق. دوّر عليه الأول."; res == true -> "اتسحبت خزنة الكمبيوتر واتدمجت ✔"; else -> "الخزنة مقفولة." } }
+            val res = text?.let { PcAutoSync.mergeInto(VaultStore(ctx), it) }
+            val at = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+            main.post {
+                when {
+                    text == null -> if (!quiet) status = "الكمبيوتر مش متاح أو رده مش موثّق. دوّر عليه الأول."
+                    res == 1 -> status = "اتحدّثت من الكمبيوتر ✔ ($at)"
+                    res == 0 -> if (!quiet) status = "خزنة الكمبيوتر مفيهاش أحدث من اللي عندك ✔"
+                    else -> if (!quiet) status = "الخزنة مقفولة."
+                }
+            }
         }.start()
     }
-
     /** PC -> phone only (needs the vault open). */
     fun pullOnly() { if (Session.data == null) { status = "افتح الخزنة الأول."; return }; findPc { pullNow() } }
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
@@ -174,6 +181,14 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
         } else {
             prefs.addLanSecret(m.groupValues[1])
             if (start()) status = "اتربط ✔. سيب الشاشة دي مفتوحة، والإضافة هتلاقي الموبايل لوحدها."
+        }
+    }
+    // Pull-pull exchange: while this screen is open we also PULL the PC's vault every 10 s (outgoing, so it needs nothing opened here),
+    // merge what is newer and discard the rest. The PC does the same with ours. Nothing has to be pushed for the two to meet.
+    LaunchedEffect(pcTarget) {
+        while (pcTarget.isNotEmpty()) {
+            kotlinx.coroutines.delay(10_000)
+            if (Session.data != null) pullNow(quiet = true)
         }
     }
     LaunchedEffect(Unit) {
@@ -273,10 +288,12 @@ object PcAutoSync {
 
     /** Merge the PC's vault into the open vault; true when something changed. Needs the vault unlocked. */
     /** For a vault pushed to us by the PC: true when it was taken (merged or already identical), false when the vault is locked/unreadable. */
-    fun mergeIncoming(store: VaultStore, text: String): Boolean {
-        if (Session.data == null || Session.keyCopy() == null) return false
-        mergeBack(store, text)
-        return true
+    fun mergeIncoming(store: VaultStore, text: String): Boolean = mergeInto(store, text) >= 0
+
+    /** -1 = vault locked / file unreadable, 0 = nothing newer in it (discarded), 1 = merged something newer. */
+    fun mergeInto(store: VaultStore, text: String): Int {
+        if (Session.data == null || Session.keyCopy() == null) return -1
+        return if (mergeBack(store, text)) 1 else 0
     }
 
     private fun mergeBack(store: VaultStore, text: String): Boolean {

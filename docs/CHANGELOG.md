@@ -241,3 +241,6 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 - Both sides search the Wi-Fi for each other and show "found / not found".
 - You choose: phone->PC, PC->phone, or both (newest edit per entry wins). Windows: sync button menu; phone: buttons on the sync screen.
 - PC keeps its receiver on while paired; the phone serves as soon as the sync screen opens when paired. Auto sync on the PC is optional (off by default).
+
+## Android 1.12.1 / Windows 0.8.1 — pull-pull exchange
+- Each side also PULLS the other (phone every 10 s while the sync screen is open, PC every 15 s while open, auto on by default); only newer entries are merged, the rest is discarded. Works with outgoing connections only.
