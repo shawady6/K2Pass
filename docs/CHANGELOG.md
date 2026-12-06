@@ -244,3 +244,6 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 
 ## Android 1.12.1 / Windows 0.8.1 — pull-pull exchange
 - Each side also PULLS the other (phone every 10 s while the sync screen is open, PC every 15 s while open, auto on by default); only newer entries are merged, the rest is discarded. Works with outgoing connections only.
+
+## Windows 0.8.2
+- Sync menu restyled with the app menu style (buttons were unreadable).
