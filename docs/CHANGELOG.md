@@ -255,3 +255,7 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 ## Android 1.13.1 — UI
 - Lock screen redesigned (glow logo, glass card, big biometric button, Enter submits, clear error box); autofill unlock shows which site.
 - Tools screen rebuilt with tappable rows (ToolRow); back button steps out of folders and tabs first.
+
+## Android 1.13.2 — UI polish
+- Settings: rows with hints and whole-row switches, status line for autofill, strength bar when changing the master password.
+- First-run setup screen matches the lock screen (glow logo, glass card, strength bar, live confirm check).

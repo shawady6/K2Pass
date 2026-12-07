@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -559,19 +560,21 @@ class MainActivity : FragmentActivity() {
         var busy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LogoMark(80.dp)
-            Text("أهلاً في K2Pass", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-            Text(
-                "الماستر باسورد مش بيتخزن ومفيش طريقة لاسترجاعه. اختار جملة طويلة (10 حروف على الأقل).",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            )
-            PasswordField("الماستر باسورد", pw, !busy) { pw = it }
-            PasswordField("تأكيد الماستر باسورد", pw2, !busy) { pw2 = it }
-            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+            BrandHero("أهلاً في K2Pass", "خزنتك مشفرة على جهازك بس. اختار ماستر باسورد قوي، ومفيش أي طريقة لاسترجاعه لو نسيته.")
+            Spacer(Modifier.height(8.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PasswordField("الماستر باسورد (10 حروف على الأقل)", pw, !busy) { pw = it }
+                    if (pw.isNotEmpty()) StrengthBar(pw)
+                    PasswordField("تأكيد الماستر باسورد", pw2, !busy) { pw2 = it }
+                    if (pw2.isNotEmpty() && pw2 != pw) {
+                        Text("التأكيد مش مطابق", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+            Button(enabled = !busy, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(52.dp), onClick = {
                 if (pw.length < 10) {
                     message = "الماستر لازم يكون 10 حروف على الأقل"
                 } else if (pw != pw2) {
@@ -598,8 +601,10 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }) { Text(if (busy) "جاري الإنشاء..." else "إنشاء الخزنة") }
-            OutlinedButton(
-                enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                }
+            }
+            TextButton(
+                enabled = !busy,
                 onClick = { importFileLauncher.launch(arrayOf("*/*")) },
             ) { Text("عندي ملف خزنة من جهاز تاني") }
         }
@@ -1205,10 +1210,10 @@ class MainActivity : FragmentActivity() {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("الإعدادات", style = MaterialTheme.typography.titleLarge)
+            Text("الإعدادات", style = MaterialTheme.typography.headlineSmall)
 
             Section("الملء التلقائي") {
-                Text("الحالة: " + if (autofillOn) "مُفعّل" else "غير مُفعّل")
+                StatusLine(autofillOn, "الملء التلقائي مُفعّل", "الملء التلقائي غير مُفعّل")
                 if (!autofillOn) {
                     Button(onClick = {
                         startActivity(
@@ -1216,10 +1221,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }) { Text("تفعيل الملء التلقائي") }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("نسخ كود TOTP بعد التعبئة", Modifier.weight(1f))
-                    Switch(checked = copyTotp, onCheckedChange = { copyTotp = it; prefs.copyTotp = it })
-                }
+                SwitchRow("نسخ كود TOTP بعد التعبئة", "ينسخ كود المصادقة تلقائيًا بعد ملء الحساب", copyTotp) { copyTotp = it; prefs.copyTotp = it }
                 Text("مواقع / تطبيقات ممنوعة (واحد في السطر، مثال: example.com أو androidapp://com.pkg)", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     colors = k2FieldColors(),
@@ -1229,9 +1231,7 @@ class MainActivity : FragmentActivity() {
             }
 
             Section("الأمان") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("فتح بالبصمة / الوجه", Modifier.weight(1f))
-                    Switch(checked = bioOn, onCheckedChange = { want ->
+                SwitchRow("فتح بالبصمة / الوجه", "بدل كتابة الماستر باسورد كل مرة", bioOn) { want ->
                         val bio = BiometricUnlock(this@MainActivity)
                         if (want) {
                             val k = Session.keyCopy()
@@ -1250,13 +1250,9 @@ class MainActivity : FragmentActivity() {
                             store.deleteBlob()
                             bioOn = false
                         }
-                    })
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("فتح بـ PIN", Modifier.weight(1f))
-                    Switch(checked = pinOn, onCheckedChange = { want ->
-                        if (want) pinDialog = true else { pinStore.clear(); pinOn = false }
-                    })
+                SwitchRow("فتح بـ PIN", "أرقام سريعة، وبتتمسح بعد 5 محاولات غلط", pinOn) { want ->
+                    if (want) pinDialog = true else { pinStore.clear(); pinOn = false }
                 }
                 Text("القفل التلقائي بعد الخروج من التطبيق", style = MaterialTheme.typography.titleSmall)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1270,16 +1266,14 @@ class MainActivity : FragmentActivity() {
                         FilterChip(selected = clipSec == sec, onClick = { clipSec = sec; prefs.clipClearSec = sec }, label = { Text(label) })
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("منع لقطات الشاشة", Modifier.weight(1f))
-                    Switch(checked = blockScr, onCheckedChange = { blockScr = it; prefs.blockScreens = it; applyScreenFlag() })
-                }
+                SwitchRow("منع لقطات الشاشة", "بيخفي محتوى التطبيق في الأحدث وفي التسجيل", blockScr) { blockScr = it; prefs.blockScreens = it; applyScreenFlag() }
                 OutlinedButton(onClick = { pwOpen = !pwOpen }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (pwOpen) "إخفاء تغيير الماستر باسورد" else "تغيير الماستر باسورد")
                 }
                 if (pwOpen) {
                 PasswordField("الحالي", cur, !busy) { cur = it }
                 PasswordField("الجديد (10 حروف على الأقل)", new1, !busy) { new1 = it }
+                if (new1.isNotEmpty()) StrengthBar(new1)
                 PasswordField("تأكيد الجديد", new2, !busy) { new2 = it }
                 Button(enabled = !busy, onClick = {
                     if (new1.length < 10) {

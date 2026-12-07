@@ -358,7 +358,7 @@ private fun HistoryRow(h: Entry, onRestore: (Entry) -> Unit) {
 
 
 @Composable
-private fun StrengthBar(p: String) {
+fun StrengthBar(p: String) {
     val lvl = Health.strength(p)
     val (label, color) = when (lvl) {
         0 -> "ضعيف جدًا" to K2Colors.Weak

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.input.ImeAction
@@ -226,18 +227,7 @@ fun UnlockScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Brand block: the logo on a soft violet glow.
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(168.dp)) {
-            Box(
-                Modifier.size(168.dp).background(
-                    Brush.radialGradient(listOf(BrandViolet.copy(alpha = 0.38f), BrandCyan.copy(alpha = 0.10f), Color.Transparent)),
-                    RoundedCornerShape(84.dp),
-                ),
-            )
-            LogoMark(88.dp)
-        }
-        Text("K2Pass", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        BrandHero("K2Pass", subtitle)
         Spacer(Modifier.height(20.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
@@ -322,5 +312,50 @@ fun ToolRow(icon: ImageVector, title: String, hint: String, tint: Color = BrandV
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(K2Icons.Back, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+    }
+}
+
+
+/** A setting with a title, optional hint and a switch; the whole row is tappable. */
+@Composable
+fun SwitchRow(title: String, hint: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onChange(!checked) }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** Small coloured status line: a dot and a label ("مُفعّل" / "غير مُفعّل"). */
+@Composable
+fun StatusLine(on: Boolean, onText: String, offText: String) {
+    val c = if (on) K2Colors.Strong else K2Colors.Fair
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(10.dp).background(c, RoundedCornerShape(5.dp)))
+        Text(if (on) onText else offText, color = c, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Logo on a soft glow, with title and subtitle: the top of the lock and setup screens. */
+@Composable
+fun BrandHero(title: String, subtitle: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(168.dp)) {
+            Box(
+                Modifier.size(168.dp).background(
+                    Brush.radialGradient(listOf(BrandViolet.copy(alpha = 0.38f), BrandCyan.copy(alpha = 0.10f), Color.Transparent)),
+                    RoundedCornerShape(84.dp),
+                ),
+            )
+            LogoMark(88.dp)
+        }
+        Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
