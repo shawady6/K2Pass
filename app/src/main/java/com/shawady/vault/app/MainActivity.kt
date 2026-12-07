@@ -663,7 +663,7 @@ class MainActivity : FragmentActivity() {
             vaultFilter == "fav" -> "المفضلة"
             vaultFilter == "trash" -> "المهملات"
             vaultFilter.startsWith("t:") -> typeRows.firstOrNull { it.first == vaultFilter }?.second ?: "الأنواع"
-            vaultFilter.startsWith(Folders.PREFIX) -> "📂 " + (Folders.nameOf(vaultFilter, folders) ?: "فولدر")
+            vaultFilter.startsWith(Folders.PREFIX) -> "" + (Folders.nameOf(vaultFilter, folders) ?: "فولدر")
             else -> "K2Pass"
         }
         Box(Modifier.fillMaxSize()) {
@@ -857,7 +857,7 @@ class MainActivity : FragmentActivity() {
                         }
                         item {
                             OutlinedButton(onClick = { importFileLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
-                                Text("⬇️ استيراد من ملف (Bitwarden / CSV / خزنة)")
+                                Text("استيراد من ملف (Bitwarden / CSV / خزنة)")
                             }
                         }
                     }

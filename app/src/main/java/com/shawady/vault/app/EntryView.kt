@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,25 +51,28 @@ fun EntryView(e: Entry, folderName: String?, onEdit: () -> Unit, onClone: () -> 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(K2Icons.Back, contentDescription = "رجوع") }
-            if (e.type == "login") Avatar(e.title) else IconTile(info.icon, info.color)
-            Spacer(Modifier.width(12.dp))
+            if (e.type == "login") Avatar(e.title, 60.dp) else IconTile(info.icon, info.color, 60.dp)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(e.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(e.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    info.label + (folderName?.let { "  •  📂 $it" } ?: ""),
+                    info.label + (folderName?.let { "  •  $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("✏️ تعديل") }
-            OutlinedButton(onClick = onClone, modifier = Modifier.weight(1f)) { Text("📄 نسخ العنصر") }
+            Button(onClick = onEdit, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) { Text("تعديل") }
+            OutlinedButton(onClick = onClone, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) {
+                Icon(K2Icons.Copy, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("نسخ العنصر")
+            }
         }
 
         if (e.type == "wifi") Button(
             onClick = { WifiConnect.connect(ctx, e.extra["ssid"].orEmpty().ifBlank { e.title }, e.password, e.extra["security"].orEmpty()) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("📶 اتصل بالشبكة") }
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) { Icon(K2Icons.Wifi, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("اتصل بالشبكة") }
 
         if (info.creds) {
             if (info.hasUser && e.username.isNotBlank()) ViewRow("اسم المستخدم / الإيميل", e.username, false, "username")
@@ -98,8 +103,8 @@ fun EntryView(e: Entry, folderName: String?, onEdit: () -> Unit, onClone: () -> 
 private fun ViewRow(label: String, value: String, secret: Boolean, copyLabel: String) {
     val ctx = LocalContext.current
     var show by remember { mutableStateOf(false) }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    GlassCard(Modifier.fillMaxWidth(), onClick = { copySensitive(ctx, copyLabel, value) }) {
+        Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(if (secret && !show) "••••••••••" else value, style = MaterialTheme.typography.bodyLarge)

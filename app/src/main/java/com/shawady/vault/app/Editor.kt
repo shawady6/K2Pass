@@ -189,7 +189,7 @@ fun EntryEditor(
                             .setPrompt("وجّه الكاميرا على QR بتاع التحقق بخطوتين")
                             .setBeepEnabled(false).setOrientationLocked(false),
                     )
-                }) { Text("📷 مسح QR") }
+                }) { Text("مسح QR") }
                 if (totp.isNotBlank()) TotpLive(totp)
             }
         }
@@ -202,7 +202,7 @@ fun EntryEditor(
                     .setPrompt("وجّه الكاميرا على QR بتاع الواي فاي")
                     .setBeepEnabled(false).setOrientationLocked(false),
             )
-        }) { Text("📷 مسح QR الشبكة") }
+        }) { Text("مسح QR الشبكة") }
 
         OutlinedTextField(
             colors = k2FieldColors(),

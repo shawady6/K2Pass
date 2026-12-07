@@ -65,13 +65,27 @@ fun HealthScreen(entries: List<Entry>, onOpen: (Entry) -> Unit, onBack: () -> Un
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("صحة الخزنة", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text("رجوع") }
+            androidx.compose.material3.IconButton(onClick = onBack) { androidx.compose.material3.Icon(K2Icons.Back, contentDescription = "رجوع") }
+            Text("صحة الخزنة", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
         }
-        Text(
-            "فُحص ${r.total} حساب. الباسوردات مش بتخرج من الجهاز.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val bad = (r.weak + r.reused.flatten() + r.old).map { it.id }.distinct().size
+        val score = if (r.total == 0) 100 else ((r.total - bad).coerceAtLeast(0) * 100 / r.total)
+        val scoreColor = when { score >= 85 -> K2Colors.Strong; score >= 60 -> K2Colors.Fair; else -> K2Colors.Weak }
+        GlassCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("$score%", style = MaterialTheme.typography.displaySmall, color = scoreColor)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        when { score >= 85 -> "خزنتك في حالة ممتازة"; score >= 60 -> "فيه حاجات تتحسّن"; else -> "محتاجة اهتمام" },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "فُحص ${r.total} حساب، $bad منهم فيه ملاحظة. الباسوردات مش بتخرج من الجهاز.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         HealthGroup("باسوردات ضعيفة (${r.weak.size})", "قصيرة أو بسيطة أو شائعة", r.weak, onOpen)
         Section("باسوردات مكررة (${r.reused.sumOf { it.size }})") {
             if (r.reused.isEmpty()) Text("لا يوجد", color = MaterialTheme.colorScheme.onSurfaceVariant)

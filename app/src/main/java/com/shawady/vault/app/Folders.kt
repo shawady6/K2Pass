@@ -47,7 +47,7 @@ fun FolderPicker(selected: String, onSelect: (String) -> Unit, newFolders: Mutab
     var creating by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     val label = Folders.nameOf(selected, folders) ?: "بدون فولدر"
-    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("📂 الفولدر: $label") }
+    OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text("الفولدر: $label") }
     if (open) {
         AlertDialog(
             onDismissRequest = { open = false },
@@ -55,8 +55,8 @@ fun FolderPicker(selected: String, onSelect: (String) -> Unit, newFolders: Mutab
             text = {
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     TextButton(onClick = { onSelect("other"); open = false }) { Text("بدون فولدر") }
-                    for (f in folders) TextButton(onClick = { onSelect(Folders.catOf(f)); open = false }) { Text("📂 " + f.title) }
-                    if (newFolders != null) TextButton(onClick = { creating = true }) { Text("➕ فولدر جديد") }
+                    for (f in folders) TextButton(onClick = { onSelect(Folders.catOf(f)); open = false }) { Text(f.title) }
+                    if (newFolders != null) TextButton(onClick = { creating = true }) { Text("+ فولدر جديد") }
                     else if (folders.isEmpty()) Text("مفيش فولدرات. اعمل واحد من شاشة الخزنة (زرار الفولدرات).", style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -103,17 +103,17 @@ fun FolderDialog(
                     }
                 }
                 row("all", "الكل ($totalCount)")
-                row("fav", "⭐ المفضلة ($favCount)")
-                row("trash", "🗑 المهملات ($trashCount)")
+                row("fav", "المفضلة ($favCount)")
+                row("trash", "المهملات ($trashCount)")
                 if (folders.isNotEmpty()) Text("فولدراتي", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
                 for (f in folders) {
                     val key = Folders.catOf(f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { onFilter(key); onClose() }, modifier = Modifier.weight(1f)) {
-                            Text((if (filter == key) "✓ " else "") + "📂 ${f.title} (${counts[key] ?: 0})", modifier = Modifier.fillMaxWidth())
+                            Text((if (filter == key) "✓ " else "") + "${f.title} (${counts[key] ?: 0})", modifier = Modifier.fillMaxWidth())
                         }
-                        TextButton(onClick = { nameDlg = f to f.title }) { Text("✏️") }
-                        TextButton(onClick = { delDlg = f }) { Text("🗑") }
+                        TextButton(onClick = { nameDlg = f to f.title }) { Text("تعديل") }
+                        TextButton(onClick = { delDlg = f }) { Text("حذف") }
                     }
                 }
                 OutlinedButton(onClick = { nameDlg = null to "" }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ فولدر جديد") }

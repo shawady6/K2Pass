@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,14 +83,18 @@ fun GeneratorScreen(onCreate: (mode: Int, value: String) -> Unit) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("المولّد", style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("المولّد", style = MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("باسورد", "عبارة مرور", "اسم مستخدم").forEachIndexed { i, l ->
-                FilterChip(selected = mode == i, onClick = { mode = i }, label = { Text(l) })
+                FilterChip(
+                    selected = mode == i, onClick = { mode = i },
+                    label = { Text(l, Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
         GlassCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val styled = buildAnnotatedString {
                     for (c in shownResult) {
                         val col = when {
@@ -100,26 +105,42 @@ fun GeneratorScreen(onCreate: (mode: Int, value: String) -> Unit) {
                         withStyle(SpanStyle(color = col)) { append(c) }
                     }
                 }
-                Text(
-                    if (shownResult.isEmpty()) "اكتب الإيميل/الدومين تحت" else "",
-                    modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (shownResult.isNotEmpty()) {
-                    Text(styled, fontFamily = FontFamily.Monospace, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                if (shownResult.isEmpty()) {
+                    Text("اكتب الإيميل/الدومين تحت", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(
+                        styled, fontFamily = FontFamily.Monospace, fontSize = 22.sp,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    )
+                    if (mode != 2) StrengthBar(shownResult)
                 }
-                IconButton(onClick = { tick++ }) { Icon(K2Icons.Sync, contentDescription = "جديد") }
-                IconButton(onClick = { if (shownResult.isNotEmpty()) copySensitive(ctx, "K2Pass", shownResult) }) {
-                    Icon(K2Icons.Copy, contentDescription = "نسخ")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { tick++ }, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) { Icon(K2Icons.Sync, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("جديد") }
+                    OutlinedButton(
+                        onClick = { if (shownResult.isNotEmpty()) copySensitive(ctx, "K2Pass", shownResult) },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) { Icon(K2Icons.Copy, contentDescription = null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("نسخ") }
                 }
             }
         }
-        Button(onClick = { if (shownResult.isNotEmpty()) onCreate(mode, shownResult) }, modifier = Modifier.fillMaxWidth()) {
+        Button(
+            onClick = { if (shownResult.isNotEmpty()) onCreate(mode, shownResult) },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
             Text("إنشاء عنصر بالنتيجة دي")
         }
 
         when (mode) {
             0 -> Section("خيارات الباسورد") {
-                Text("الطول: ${len.toInt()}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("الطول", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Text("${len.toInt()}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                }
                 Slider(value = len, onValueChange = { len = it; save() }, valueRange = 8f..64f)
                 Opt("A–Z", up) { up = it; save() }
                 Opt("a–z", lo) { lo = it; save() }
@@ -165,9 +186,4 @@ fun GeneratorScreen(onCreate: (mode: Int, value: String) -> Unit) {
 }
 
 @Composable
-private fun Opt(label: String, v: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Switch(checked = v, onCheckedChange = onChange)
-    }
-}
+private fun Opt(label: String, v: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(label, null, v, onChange)

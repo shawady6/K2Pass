@@ -204,7 +204,7 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
                 ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                     .setPrompt("وجّه الكاميرا على الكود اللي في الإضافة").setBeepEnabled(false).setOrientationLocked(false),
             )
-        }, modifier = Modifier.fillMaxWidth()) { Text("📷 مسح كود (إضافة المتصفح / تطبيق الكمبيوتر)") }
+        }, modifier = Modifier.fillMaxWidth()) { Text("مسح كود (إضافة المتصفح / تطبيق الكمبيوتر)") }
         if (pcTarget.isNotEmpty() && prefs.pcSyncNote.isNotEmpty()) Text(
             "المزامنة التلقائية: " + prefs.pcSyncNote + if (prefs.pcSyncMs > 0) " (" + SimpleDateFormat("d/M HH:mm", java.util.Locale.getDefault()).format(Date(prefs.pcSyncMs)) + ")" else "",
             style = MaterialTheme.typography.bodySmall,
@@ -214,9 +214,9 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
                 if (pcFound.isNotEmpty()) "الكمبيوتر: لاقيه ✔ ($pcFound)" else "الكمبيوتر: لسه ما لاقيتوش",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            OutlinedButton(onClick = { findPc() }, modifier = Modifier.fillMaxWidth()) { Text("🔎 دوّر على الكمبيوتر") }
-            OutlinedButton(onClick = { sendOnly() }, modifier = Modifier.fillMaxWidth()) { Text("📤 ابعت خزنة الموبايل للكمبيوتر") }
-            OutlinedButton(onClick = { pullOnly() }, modifier = Modifier.fillMaxWidth()) { Text("📥 اسحب خزنة الكمبيوتر للموبايل") }
+            OutlinedButton(onClick = { findPc() }, modifier = Modifier.fillMaxWidth()) { Text("دوّر على الكمبيوتر") }
+            OutlinedButton(onClick = { sendOnly() }, modifier = Modifier.fillMaxWidth()) { Text("ابعت خزنة الموبايل للكمبيوتر") }
+            OutlinedButton(onClick = { pullOnly() }, modifier = Modifier.fillMaxWidth()) { Text("اسحب خزنة الكمبيوتر للموبايل") }
         }
         if (prefs.lanSecrets.isNotEmpty() && server == null) {
             OutlinedButton(onClick = { if (start()) status = "المزامنة شغّالة. افتح الإضافة على الكمبيوتر." }, modifier = Modifier.fillMaxWidth()) {

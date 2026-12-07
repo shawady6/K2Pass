@@ -259,3 +259,9 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 ## Android 1.13.2 — UI polish
 - Settings: rows with hints and whole-row switches, status line for autofill, strength bar when changing the master password.
 - First-run setup screen matches the lock screen (glow logo, glass card, strength bar, live confirm check).
+
+## Android 1.13.3 — UI polish 2
+- Generator: bigger result with strength bar, New/Copy buttons, equal-width mode chips, switch rows.
+- Item view: larger header, icon buttons instead of emoji, tap any field to copy.
+- Health report: score hero (percent + verdict).
+- Decorative emoji removed from labels and buttons across the app.
