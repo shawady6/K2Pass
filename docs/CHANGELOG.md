@@ -269,3 +269,6 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 ## Android 1.13.4
 - Editor: bigger heading, boxed error, full-size Save/Cancel buttons; all text fields share one corner radius.
 - Wording unified to the app dialect (Egyptian) in error/empty messages.
+
+## Android 1.13.5
+- Adding an item while a folder is open puts it in that folder; clearer empty-folder message.

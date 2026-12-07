@@ -783,6 +783,7 @@ class MainActivity : FragmentActivity() {
                                 when {
                                     searching -> "مفيش نتائج"
                                     inTrash -> "سلة المهملات فاضية"
+                                    vaultFilter.startsWith(Folders.PREFIX) -> "الفولدر فاضي.\nاضغط + لإضافة عنصر جديد هنا، أو «إضافة عناصر» لنقل عناصر موجودة."
                                     else -> "مفيش عناصر هنا"
                                 },
                                 Modifier.fillMaxWidth().padding(top = 40.dp), textAlign = TextAlign.Center,
@@ -1130,7 +1131,14 @@ class MainActivity : FragmentActivity() {
                                 Column(
                                     Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                                         .background(Color.White.copy(alpha = 0.06f))
-                                        .clickable { addDialog = false; screen = Screen.Edit(null, t.id) }
+                                        .clickable {
+                                            addDialog = false
+                                            // Adding while a folder is open puts the new item in that folder.
+                                            val inFolder = tab == Tab.Vault && vaultFilter.startsWith(Folders.PREFIX)
+                                            screen = if (inFolder) {
+                                                Screen.Edit(null, t.id, Entry(id = "", title = "", username = "", password = "", updatedAt = 0L, type = t.id, category = vaultFilter))
+                                            } else Screen.Edit(null, t.id)
+                                        }
                                         .padding(vertical = 12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
