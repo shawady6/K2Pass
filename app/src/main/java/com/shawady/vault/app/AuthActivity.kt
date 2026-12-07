@@ -111,6 +111,7 @@ class AuthActivity : FragmentActivity() {
                             activity = this@AuthActivity,
                             store = store,
                             onUnlocked = { f, k -> onVaultUnlocked(f, k) },
+                            subtitle = domain?.takeIf { it.isNotBlank() }?.let { "افتح الخزنة عشان $it" } ?: "افتح الخزنة",
                         ) {
                             OutlinedButton(onClick = { cancel() }) { Text("إلغاء") }
                         }

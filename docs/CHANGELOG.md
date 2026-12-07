@@ -251,3 +251,7 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 ## Android 1.13.0 / Windows 0.9.0 — phone leads the exchange
 - Phone exchanges with the PC (push, then pull the merged copy) on app resume, every 45 s while in front, and after each save; rescans the Wi-Fi when the PC moved.
 - PC learns the phone address from the phone connection itself; new diagnostics button in the sync menu.
+
+## Android 1.13.1 — UI
+- Lock screen redesigned (glow logo, glass card, big biometric button, Enter submits, clear error box); autofill unlock shows which site.
+- Tools screen rebuilt with tappable rows (ToolRow); back button steps out of folders and tabs first.

@@ -432,6 +432,10 @@ class MainActivity : FragmentActivity() {
             val cur = screen
             screen = if (cur is Screen.Edit && cur.entry != null) Screen.View(cur.entry) else Screen.Vault
         }
+        // Back steps out of a folder / a non-home tab before it would leave the app.
+        BackHandler(enabled = screen is Screen.Vault && (tab != Tab.Vault || vaultFilter != "")) {
+            if (tab != Tab.Vault) tab = Tab.Vault else vaultFilter = ""
+        }
         Box(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
             Column(Modifier.fillMaxSize()) {
                 message?.let { m ->
@@ -1147,35 +1151,31 @@ class MainActivity : FragmentActivity() {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("الأدوات", style = MaterialTheme.typography.titleLarge)
+            Text("الأدوات", style = MaterialTheme.typography.headlineSmall)
 
-            Section("المصادقة (TOTP)") {
-                if (withTotp.isEmpty()) {
-                    Text("مفيش حسابات فيها مفتاح TOTP. ضيف المفتاح في حساب من نوع تسجيل دخول.")
+            if (withTotp.isNotEmpty()) {
+                Section("أكواد المصادقة (TOTP)") {
+                    withTotp.forEach { e ->
+                        Text(e.title, style = MaterialTheme.typography.labelLarge)
+                        TotpLive(e.totpSecret!!)
+                    }
                 }
-                withTotp.forEach { e ->
-                    Text(e.title, style = MaterialTheme.typography.labelLarge)
-                    TotpLive(e.totpSecret!!)
+            }
+
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(6.dp)) {
+                    ToolRow(K2Icons.Shield, "صحة الخزنة", "الباسوردات الضعيفة والمكررة والقديمة", K2Colors.Fair) { screen = Screen.Health }
                 }
             }
 
-            Section("صحة الخزنة") {
-                Text("اكتشف الباسوردات الضعيفة والمكررة والقديمة.")
-                OutlinedButton(onClick = { screen = Screen.Health }) { Text("فتح التقرير") }
-            }
-
-            Section("استيراد وتصدير") {
-                Text("استيراد من Bitwarden (JSON) أو CSV من Chrome / Bitwarden / KeePassXC / LastPass. الملفات دي غير مشفرة، امسحها بعد الاستيراد.")
-                OutlinedButton(onClick = { importEntriesLauncher.launch(arrayOf("*/*")) }) { Text("استيراد JSON / CSV") }
-                OutlinedButton(onClick = { needMasterForExport = true }) { Text("تصدير CSV غير مشفر") }
-            }
-
-            Section("المزامنة اليدوية") {
-                Text("١) استورد ودمج ملف الجهاز التاني  ٢) صدّر الملف المدموج وانقله له.")
-                OutlinedButton(onClick = { mergeLauncher.launch(arrayOf("*/*")) }) { Text("استيراد ودمج ملف") }
-                OutlinedButton(onClick = {
-                    exportLauncher.launch(exportName())
-                }) { Text("تصدير نسخة مشفرة") }
+            Text("نقل البيانات", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(6.dp)) {
+                    ToolRow(K2Icons.Add, "استيراد من ملف", "Bitwarden JSON أو CSV (Chrome / KeePassXC / LastPass)", K2Colors.Good) { importEntriesLauncher.launch(arrayOf("*/*")) }
+                    ToolRow(K2Icons.Sync, "استيراد ودمج ملف K2Pass", "ملف مشفر من جهاز تاني، الأحدث بيكسب", BrandCyan) { mergeLauncher.launch(arrayOf("*/*")) }
+                    ToolRow(K2Icons.Vault, "تصدير نسخة مشفرة", "للنسخ الاحتياطي أو النقل لجهاز تاني", BrandViolet) { exportLauncher.launch(exportName()) }
+                    ToolRow(K2Icons.Note, "تصدير CSV غير مشفر", "بيطلب الماستر باسورد. امسح الملف بعد الاستخدام", K2Colors.Weak) { needMasterForExport = true }
+                }
             }
 
             LanSyncSection(rawVault = { try { store.rawJson() } catch (_: Exception) { null } }, prefs = prefs)
