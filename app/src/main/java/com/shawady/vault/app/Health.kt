@@ -88,7 +88,7 @@ fun HealthScreen(entries: List<Entry>, onOpen: (Entry) -> Unit, onBack: () -> Un
         }
         HealthGroup("باسوردات ضعيفة (${r.weak.size})", "قصيرة أو بسيطة أو شائعة", r.weak, onOpen)
         Section("باسوردات مكررة (${r.reused.sumOf { it.size }})") {
-            if (r.reused.isEmpty()) Text("لا يوجد", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (r.reused.isEmpty()) Text("مفيش", color = MaterialTheme.colorScheme.onSurfaceVariant)
             r.reused.forEachIndexed { i, g ->
                 Text("مجموعة ${i + 1}", style = MaterialTheme.typography.labelLarge)
                 g.forEach { e -> EntryLine(e, onOpen) }
@@ -102,7 +102,7 @@ fun HealthScreen(entries: List<Entry>, onOpen: (Entry) -> Unit, onBack: () -> Un
 private fun HealthGroup(title: String, hint: String, list: List<Entry>, onOpen: (Entry) -> Unit) {
     Section(title) {
         Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (list.isEmpty()) Text("لا يوجد", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (list.isEmpty()) Text("مفيش", color = MaterialTheme.colorScheme.onSurfaceVariant)
         list.forEach { e -> EntryLine(e, onOpen) }
     }
 }

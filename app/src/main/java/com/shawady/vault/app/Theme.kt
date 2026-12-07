@@ -110,7 +110,7 @@ private val K2Typography = Typography(
 
 // extraSmall is what Material uses for text fields: leaving it at the 4dp default made them look square.
 private val K2Shapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
+    extraSmall = RoundedCornerShape(16.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),

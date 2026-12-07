@@ -149,7 +149,7 @@ class MainActivity : FragmentActivity() {
                     store.importRaw(readText(uri))
                     screen = Screen.Unlock
                 } catch (e: Exception) {
-                    message = "الملف غير صالح"
+                    message = "الملف مش صالح"
                 }
             }
         }
@@ -379,7 +379,7 @@ class MainActivity : FragmentActivity() {
         val res = try {
             Importer.parse(text, System.currentTimeMillis())
         } catch (e: Exception) {
-            message = e.message ?: "تعذر قراءة الملف"
+            message = e.message ?: "مقدرناش نقرا الملف"
             return
         }
         fun key(e: Entry) = Triple(e.url.lowercase().trimEnd('/'), e.username, e.password)
@@ -405,7 +405,7 @@ class MainActivity : FragmentActivity() {
             VaultCrypto.VaultFile.fromJson(text)
         } catch (e: Exception) {
             k.fill(0)
-            message = "الملف غير صالح"
+            message = "الملف مش صالح"
             return
         }
         val remoteData = try {
@@ -914,7 +914,7 @@ class MainActivity : FragmentActivity() {
                         if (!e.totpSecret.isNullOrBlank()) {
                             TextButton(onClick = {
                                 val r = Totp.generate(e.totpSecret!!)
-                                if (r != null) copySensitive(ctx, "totp", r.code) else message = "مفتاح TOTP غير صالح"
+                                if (r != null) copySensitive(ctx, "totp", r.code) else message = "مفتاح TOTP مش صالح"
                             }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("OTP") }
                         }
                         if (info.hasUser && e.username.isNotBlank()) {

@@ -265,3 +265,7 @@ Derived from the Git history (`git log`). Dates are commit dates. Pre-release de
 - Item view: larger header, icon buttons instead of emoji, tap any field to copy.
 - Health report: score hero (percent + verdict).
 - Decorative emoji removed from labels and buttons across the app.
+
+## Android 1.13.4
+- Editor: bigger heading, boxed error, full-size Save/Cancel buttons; all text fields share one corner radius.
+- Wording unified to the app dialect (Egyptian) in error/empty messages.

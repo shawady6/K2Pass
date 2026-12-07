@@ -146,7 +146,7 @@ fun UnlockScreen(
                     onUnlocked(store.load(), k)
                 } catch (e: Exception) {
                     k.fill(0)
-                    error = "تعذر فتح الخزنة"
+                    error = "مقدرناش نفتح الخزنة"
                 }
             },
             onError = { msg -> error = msg },
@@ -216,7 +216,7 @@ fun UnlockScreen(
                     onUnlocked(store.load(), key)
                 } catch (e: Exception) {
                     key.fill(0)
-                    error = "تعذر فتح الخزنة"
+                    error = "مقدرناش نفتح الخزنة"
                 }
             }
         }

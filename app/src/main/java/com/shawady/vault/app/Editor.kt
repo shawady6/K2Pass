@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -116,7 +118,7 @@ fun EntryEditor(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(heading, style = MaterialTheme.typography.titleLarge)
+        Text(heading, style = MaterialTheme.typography.headlineSmall)
 
         if (orig == null && allowTypes) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,10 +218,16 @@ fun EntryEditor(
                 Spacer(Modifier.width(8.dp))
                 Text("السجل (${orig.history.size} نسخة قديمة)") }
         }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        err?.let {
+            Text(
+                it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f)).padding(10.dp),
+            )
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = {
+            Button(modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(16.dp), onClick = {
                 val t = title.trim()
                 if (t.isEmpty()) {
                     err = "اكتب اسم"
@@ -255,7 +263,7 @@ fun EntryEditor(
                     onSave(e)
                 }
             }) { Text(saveLabel) }
-            OutlinedButton(onClick = { if (dirty) confirmLeave = true else onCancel() }) { Text("إلغاء") }
+            OutlinedButton(modifier = Modifier.height(52.dp), shape = RoundedCornerShape(16.dp), onClick = { if (dirty) confirmLeave = true else onCancel() }) { Text("إلغاء") }
             if (onDelete != null) {
                 TextButton(onClick = onDelete) { Text("نقل للمهملات", color = MaterialTheme.colorScheme.error) }
             }
@@ -311,7 +319,7 @@ fun TotpLive(secret: String) {
     }
     val r = Totp.generate(secret, now)
     if (r == null) {
-        Text("المفتاح غير صالح", color = MaterialTheme.colorScheme.error)
+        Text("المفتاح مش صالح", color = MaterialTheme.colorScheme.error)
         return
     }
     val pretty = if (r.code.length == 6) r.code.substring(0, 3) + " " + r.code.substring(3) else r.code
