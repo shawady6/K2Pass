@@ -4,6 +4,7 @@
 //!   GET  /v?a=<nonce>.<hex>     -> this PC's current vault file (the merged one); hex = HMAC-SHA256(secret, "v|" + nonce)
 //! Auth is checked against every paired secret in constant time; the secret itself never travels.
 pub mod client;
+pub mod disc;
 pub mod local;
 use base64::Engine;
 use hmac::{Hmac, Mac};

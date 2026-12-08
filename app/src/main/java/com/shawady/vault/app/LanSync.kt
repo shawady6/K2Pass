@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import com.shawady.vault.core.K2Discovery
 import com.shawady.vault.core.LanPushClient
 import com.shawady.vault.core.VaultCrypto
 import com.shawady.vault.core.VaultData
@@ -34,7 +35,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Private IPv4 addresses of this phone (Wi-Fi first). Empty when not on a local network. */
-private fun localIps(): List<String> =
+internal fun localIps(): List<String> =
     try {
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
             .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
@@ -210,6 +211,8 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
             style = MaterialTheme.typography.bodySmall,
         )
         if (pcTarget.isNotEmpty()) {
+            val dg = PhoneDiscovery.diag()
+            if (dg.isNotEmpty()) Text(dg, style = MaterialTheme.typography.bodySmall)
             Text(
                 if (pcFound.isNotEmpty()) "الكمبيوتر: لاقيه ✔ ($pcFound)" else "الكمبيوتر: لسه ما لاقيتوش",
                 style = MaterialTheme.typography.bodyMedium,
@@ -240,6 +243,41 @@ fun LanSyncSection(rawVault: () -> String?, prefs: AppPrefs) {
  * Keeps the paired Windows app in step: a few seconds after every save the vault is pushed to the PC and the PC's merged vault is
  * pulled back and merged in (same VaultMerge on both sides). Silent when the PC is off or unreachable; the last result is kept in prefs.
  */
+/** Announces this phone on the Wi-Fi (multicast + broadcast) and follows the PC's announcements: the PC's address is learned, never typed. */
+object PhoneDiscovery {
+    private var disc: K2Discovery? = null
+    private var lock: android.net.wifi.WifiManager.MulticastLock? = null
+    var diag: () -> String = { "" }; private set
+
+    fun start(ctx: android.content.Context, prefs: AppPrefs, store: VaultStore, onMerged: () -> Unit) {
+        if (disc != null) return
+        try {
+            val wm = ctx.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+            lock = wm.createMulticastLock("k2pass-disc").apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) {}
+        val secrets = {
+            (prefs.lanSecrets + listOfNotNull(prefs.pcTarget.takeIf { it.length > 44 }?.substringBefore('@'))).distinct()
+                .mapNotNull { try { Base64.decode(it, Base64.URL_SAFE) } catch (_: Exception) { null } }
+        }
+        val d = K2Discovery("phone", 8765, secrets, { localIps() }) { ip, port, _ ->
+            val sec = prefs.pcTarget.substringBefore('@')
+            if (sec.length == 43 && !prefs.pcTarget.endsWith("@$ip:$port")) prefs.pcTarget = "$sec@$ip:$port"
+            if (Session.unlocked) PcAutoSync.now(prefs, store, onMerged)
+        }
+        disc = d; d.start()
+        diag = {
+            if (d.heard == 0) "إعلانات الكمبيوتر: ما وصلتش أي واحدة. الراوتر غالبًا بيمنع multicast/broadcast (أو الكمبيوتر مقفول/التطبيق مش شغال)."
+            else "إعلانات الكمبيوتر: وصلت ${d.heard} (آخر واحدة من ${d.lastFrom} من ${(System.currentTimeMillis() - d.lastAt) / 1000} ثانية)"
+        }
+    }
+
+    fun stop() {
+        disc?.stop(); disc = null
+        try { lock?.release() } catch (_: Exception) {}
+        lock = null
+    }
+}
+
 object PcAutoSync {
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
     private var job: Runnable? = null

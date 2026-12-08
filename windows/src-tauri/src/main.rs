@@ -6,6 +6,9 @@ use tauri::{Emitter, State};
 #[derive(Default)]
 struct Lan(Mutex<Option<k2_lan::Receiver>>);
 
+#[derive(Default)]
+struct Disc(Mutex<Option<k2_lan::disc::Handle>>);
+
 /// The extension shipped inside this exe (see pack-ext.mjs) and where it gets unpacked.
 #[derive(serde::Deserialize)]
 struct Bundle {
@@ -77,7 +80,7 @@ fn private_ips() -> Vec<String> {
 
 /// Starts (or restarts) the receiver for the given pairing secrets (base64url, 43 chars each).
 #[tauri::command]
-fn lan_start(app: tauri::AppHandle, lan: State<Lan>, ext: State<Ext>, secrets: Vec<String>) -> Result<Listening, String> {
+fn lan_start(app: tauri::AppHandle, lan: State<Lan>, disc: State<Disc>, ext: State<Ext>, secrets: Vec<String>) -> Result<Listening, String> {
     let keys: Vec<Vec<u8>> = secrets.iter().filter_map(|s| k2_lan::decode_secret(s)).collect();
     if keys.is_empty() {
         return Err("no valid secret".into());
@@ -104,11 +107,25 @@ fn lan_start(app: tauri::AppHandle, lan: State<Lan>, ext: State<Ext>, secrets: V
     let rx = make(k2_lan::PORT).or_else(|_| make(0))?;
     let port = rx.port;
     *slot = Some(rx);
+    drop(slot);
+    // Announce ourselves (role "pc") and listen for the phone's announcement: no address typing, no scanning needed.
+    let mut dslot = disc.0.lock().unwrap();
+    if let Some(old) = dslot.take() {
+        old.stop();
+    }
+    let h3 = app.clone();
+    *dslot = k2_lan::disc::start("pc", port, keys.clone(), private_ips, move |ip, _p, _role| {
+        let _ = h3.emit("phone-seen", ip);
+    })
+    .ok();
     Ok(Listening { ips: private_ips(), port })
 }
 
 #[tauri::command]
-fn lan_stop(lan: State<Lan>) {
+fn lan_stop(lan: State<Lan>, disc: State<Disc>) {
+    if let Some(d) = disc.0.lock().unwrap().take() {
+        d.stop();
+    }
     if let Some(r) = lan.0.lock().unwrap().take() {
         r.stop();
     }
@@ -153,8 +170,15 @@ fn phone_pull(addr: String, secrets: Vec<String>) -> Result<String, String> {
 
 /// Step-by-step report of what this PC can see: its addresses, who answers on the phone port, and what each answer is.
 #[tauri::command(async)]
-fn phone_diag(secrets: Vec<String>) -> Vec<String> {
+fn phone_diag(disc: State<Disc>, secrets: Vec<String>) -> Vec<String> {
     let mut out = Vec::new();
+    match disc.0.lock().unwrap().as_ref() {
+        None => out.push("الإعلان (multicast): مش شغال. افتح الخزنة وكمّل الربط.".into()),
+        Some(h) => match h.last.lock().unwrap().as_ref() {
+            Some((ip, role, at)) => out.push(format!("آخر إعلان وصل: {role} من {ip} من {} ثانية ({} إعلان)", at.elapsed().as_secs(), h.heard.load(std::sync::atomic::Ordering::Relaxed))),
+            None => out.push("ما وصلش أي إعلان من الموبايل لسه. لو الموبايل مفتوح عليه التطبيق وعلى نفس الواي فاي يبقى الراوتر غالبًا بيمنع multicast/broadcast (هنكمل بالمسح).".into()),
+        },
+    }
     let ips = private_ips();
     out.push(format!("عناوين الكمبيوتر: {}", if ips.is_empty() { "مفيش شبكة محلية".to_string() } else { ips.join(", ") }));
     let prefixes: Vec<String> = ips.iter().take(3).map(|ip| ip.rsplitn(2, '.').nth(1).unwrap_or("").to_string()).collect();
@@ -298,6 +322,7 @@ fn main() {
     let server = k2_lan::local::LocalServer::start(k2_lan::local::LOCAL_PORT, vec![format!("chrome-extension://{id}")], vault.clone(), bundle.version.clone()).ok();
     tauri::Builder::default()
         .manage(Lan::default())
+        .manage(Disc::default())
         .manage(Ext { dir, version: bundle.version, id, vault, server: Mutex::new(server) })
         .invoke_handler(tauri::generate_handler![lan_start, lan_stop, new_secret, phone_find, phone_pull, phone_push, phone_diag, vault_publish, ext_info, ext_open_folder, allow_firewall, update_check, update_install, app_version, backup_save])
         .run(tauri::generate_context!())

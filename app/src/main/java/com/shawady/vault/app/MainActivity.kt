@@ -236,12 +236,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onPause() {
         exchangeUi.removeCallbacks(exchangeTick)
+        PhoneDiscovery.stop()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         exchangeUi.removeCallbacks(exchangeTick)
+        if (prefs.pcTarget.isNotEmpty() || prefs.lanSecrets.isNotEmpty()) PhoneDiscovery.start(this, prefs, store) { refreshEntries() }
         exchangeUi.post(exchangeTick)          // phone leads: exchange with the PC now and every 45 s while in front
         resumeTick++
         applyScreenFlag()
